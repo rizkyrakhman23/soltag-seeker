@@ -64,8 +64,8 @@ object SolTagEngine {
     )
 
     private val OCR_PATTERNS: List<Pair<String, Regex>> = listOf(
-        // Indonesian Rupiah: "Rp 45.000", "Rp.45,000", "IDR 125.000", "Rp 50K"
-        "IDR" to Regex("""(?i)(?:Rp\.?|IDR)\s*(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d{1,2})?)\s*([kK])?"""),
+        // Indonesian Rupiah: "Rp 45.000", "Rp.45,000", "IDR 125.000", "Rp 50K", "R p 15.000"
+        "IDR" to Regex("""(?i)(?:R\s*p\.?|IDR)\s*(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d{1,2})?)\s*([kK])?"""),
         // Singapore Dollar: "S$ 9.50", "SGD 12.00"
         "SGD" to Regex("""(?i)(?:S\$|SGD)\s*(\d{1,6}(?:[.,]\d{1,2})?)"""),
         // US Dollar: "$12.50", "USD 45.00"
@@ -78,7 +78,9 @@ object SolTagEngine {
         "GBP" to Regex("""(?i)(?:£|GBP)\s*(\d{1,6}(?:[.,]\d{1,2})?)"""),
     )
 
-    private val BARE_IDR_THOUSANDS = Regex("""\b(\d{1,3}(?:\.\d{3})+)\b""")
+    // Indonesian receipt keywords: "TOTAL 27,500", "HARGA : 18.900", "SUBTOTAL 45000", "BAYAR 50.000"
+    private val RECEIPT_TOTAL_LINE = Regex("""(?i)(?:TOTAL|SUBTOTAL|HARGA|TAGIHAN|BAYAR|JUMLAH|AMOUNT|PRICE)\s*[:=]?\s*(?:Rp\.?)?\s*(\d{1,3}(?:[.,]\d{3})+|\d{4,8})""")
+    private val BARE_THOUSANDS = Regex("""\b(\d{1,3}(?:[.,]\d{3})+)\b""")
     private val BARE_K_SUFFIX = Regex("""(?i)\b(\d{1,4})\s*k\b""")
 
     /**
@@ -103,14 +105,19 @@ object SolTagEngine {
             }
         }
         if (candidates.isNotEmpty()) {
-            // Prefer largest prominent total on a receipt / menu tag.
             return candidates.maxByOrNull { it.amount }
         }
 
-        // Fallback: bare "45.000" or "45K" on Indonesian menus when defaultCurrency is IDR
+        // Receipt TOTAL / HARGA / SUBTOTAL lines (very common on Indonesian supermarket/cafe receipts without "Rp")
+        RECEIPT_TOTAL_LINE.findAll(rawText).mapNotNull { m ->
+            val v = parseLocalizedNumber(m.groupValues[1], defaultCurrency)
+            if (v != null && v in 100.0..500_000_000.0) ParsedPriceTag(v, defaultCurrency, m.value.trim()) else null
+        }.maxByOrNull { it.amount }?.let { return it }
+
+        // Fallback: bare "45.000" or "27,500" or "45K" on menus/price stickers when defaultCurrency is IDR
         if (defaultCurrency.equals("IDR", ignoreCase = true)) {
-            BARE_IDR_THOUSANDS.findAll(rawText).mapNotNull { m ->
-                val v = m.groupValues[1].replace(".", "").toDoubleOrNull()
+            BARE_THOUSANDS.findAll(rawText).mapNotNull { m ->
+                val v = m.groupValues[1].replace(".", "").replace(",", "").toDoubleOrNull()
                 if (v != null && v in 1_000.0..100_000_000.0) ParsedPriceTag(v, "IDR", m.value) else null
             }.maxByOrNull { it.amount }?.let { return it }
 

@@ -3,11 +3,15 @@ package com.soltag_seeker.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.RepeatMode
@@ -36,15 +40,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,7 +88,9 @@ import com.soltag_seeker.domain.SolTagEngine
 import com.soltag_seeker.hardware.DeviceHardwareManager
 import com.soltag_seeker.ui.components.GlassCard
 import com.soltag_seeker.ui.components.LiveBadge
+import com.soltag_seeker.ui.theme.Amber
 import com.soltag_seeker.ui.theme.CoinGeckoLime
+import com.soltag_seeker.ui.theme.Crimson
 import com.soltag_seeker.ui.theme.GlassBorder
 import com.soltag_seeker.ui.theme.Obsidian
 import com.soltag_seeker.ui.theme.SkyCyan
@@ -88,14 +100,15 @@ import com.soltag_seeker.ui.theme.TextMuted
 import com.soltag_seeker.ui.theme.TextPrimary
 import com.soltag_seeker.ui.theme.TextSecondary
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Tab 1 — TagLens (Blue Ocean Phone-Only Experience).
- * Point the Seeker / Android camera at ANY physical price tag, cafe menu, or receipt.
- * On-device ML Kit OCR reads the fiat price in real time and translates it via live
- * CoinGecko multi-fiat rates into SOL, USDC, JUP, and Tokenized Stocks (NVDAx, TSLAx).
- * Also auto-detects Solana QR codes and jumps straight to On-Chain X-Ray.
+ * - Explicit Open / Close Camera + Flash Torch controls (never stuck open!)
+ * - Alternating-frame high-res (1280x720) ML Kit pipeline (ZERO shared InputImage collision!):
+ *   * Even frames -> ALL-FORMAT Barcode & QR scanner (Solana QR, Solana Pay QR, EAN-13, UPC-A, Code-128)
+ *   * Odd frames  -> On-device Text OCR reading printed receipts, menus & price stickers in real time
  */
 @Composable
 fun TagLensScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
@@ -109,11 +122,18 @@ fun TagLensScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
                 PackageManager.PERMISSION_GRANTED,
         )
     }
+    var cameraOpen by remember { mutableStateOf(false) }
+    var torchOn by remember { mutableStateOf(false) }
+    var liveOcrPreview by remember { mutableStateOf<String?>(null) }
+    var lastBarcodeText by remember { mutableStateOf<String?>(null) }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { granted -> hasCameraPermission = granted }
+    ) { granted ->
+        hasCameraPermission = granted
+        if (granted) cameraOpen = true
+    }
 
-    var lastQr by remember { mutableStateOf<String?>(null) }
     val tag = state.detectedTag
     val fiatPrices = state.market?.pricesInFiat(tag.currency) ?: emptyMap()
     val powerItems = remember(tag, fiatPrices) {
@@ -128,74 +148,188 @@ fun TagLensScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column {
-            Text("TagLens • Live Price OCR", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-            Text(
-                "Point camera at any receipt, menu, or price tag to see live SOL & NVIDIA xStock cost.",
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
-            )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("TagLens • Live OCR & Barcode", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                Text(
+                    "Scan printed receipts, price tags, Solana QR, or retail barcodes.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                )
+            }
+            OutlinedButton(
+                onClick = {
+                    hardware.vibrateTick()
+                    if (cameraOpen) {
+                        cameraOpen = false
+                        torchOn = false
+                    } else if (hasCameraPermission) {
+                        if (state.ocrLocked) viewModel.toggleOcrLock()
+                        cameraOpen = true
+                    } else {
+                        permissionLauncher.launch(Manifest.permission.CAMERA)
+                    }
+                },
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, if (cameraOpen) Crimson else SolanaEmerald),
+            ) {
+                Icon(
+                    if (cameraOpen) Icons.Filled.Close else Icons.Filled.Videocam,
+                    contentDescription = null,
+                    tint = if (cameraOpen) Crimson else SolanaEmerald,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    if (cameraOpen) "Close" else "Camera",
+                    color = if (cameraOpen) Crimson else SolanaEmerald,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
         }
 
-        // ---- Live CameraX Viewfinder (OCR + QR dual analyzer) ----
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(240.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .border(1.dp, if (state.ocrLocked) SolanaPurple else GlassBorder, RoundedCornerShape(18.dp))
-                .background(Color.Black),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (hasCameraPermission) {
-                DualOcrQrCameraPreview(
+        // ---- Camera Viewfinder (Open on demand, explicit Close & Flash controls) ----
+        if (cameraOpen && hasCameraPermission) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(280.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .border(1.dp, if (state.ocrLocked) SolanaPurple else SolanaEmerald, RoundedCornerShape(18.dp))
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center,
+            ) {
+                AlternatingOcrBarcodeCamera(
                     defaultCurrency = state.geoCurrency.currency,
                     isLocked = state.ocrLocked,
+                    torchEnabled = torchOn,
                     modifier = Modifier.fillMaxSize(),
+                    onRawTextSeen = { snippet -> liveOcrPreview = snippet },
                     onPriceDetected = { parsed ->
                         if (parsed.amount != state.detectedTag.amount || parsed.currency != state.detectedTag.currency) {
-                            hardware.vibrateTick()
+                            hardware.vibrateSuccess()
                             viewModel.onOcrPriceDetected(parsed)
                         }
                     },
-                    onQrDetected = { raw ->
-                        if (raw != lastQr) {
-                            lastQr = raw
+                    onBarcodeDetected = { raw, formatLabel ->
+                        if (raw != lastBarcodeText) {
+                            lastBarcodeText = raw
+                            hardware.vibrateSuccess()
+                            val solPay = SolTagEngine.parseSolanaPayUri(raw)
                             val mint = SolTagEngine.extractSolanaMintFromSharedText(raw)
-                            if (mint != null) {
-                                hardware.vibrateSuccess()
-                                viewModel.auditMint(mint, switchToXRayTab = true)
+                            when {
+                                solPay != null && solPay.amount != null -> {
+                                    cameraOpen = false
+                                    torchOn = false
+                                    viewModel.setNfcReceived(raw)
+                                    viewModel.selectTab(1)
+                                }
+                                mint != null -> {
+                                    cameraOpen = false
+                                    torchOn = false
+                                    viewModel.auditMint(mint, switchToXRayTab = true)
+                                }
+                                else -> {
+                                    liveOcrPreview = "$formatLabel: $raw"
+                                }
                             }
                         }
                     },
                 )
                 TagLensOverlay(
                     detectedLabel = SolTagEngine.formatFiat(tag.amount, tag.currency),
+                    liveSnippet = liveOcrPreview,
                     isLocked = state.ocrLocked,
+                    torchOn = torchOn,
+                    onToggleTorch = {
+                        hardware.vibrateTick()
+                        torchOn = !torchOn
+                    },
                     onToggleLock = {
                         hardware.vibrateTick()
                         viewModel.toggleOcrLock()
                     },
+                    onCloseCamera = {
+                        hardware.vibrateTick()
+                        cameraOpen = false
+                        torchOn = false
+                    },
                 )
-            } else {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(16.dp),
+            }
+        } else {
+            // Compact launcher card when camera is closed (saves battery, clean UX!)
+            GlassCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Icon(Icons.Filled.DocumentScanner, contentDescription = null, tint = SolanaEmerald, modifier = Modifier.size(42.dp))
-                    Spacer(Modifier.height(8.dp))
-                    Text("Enable Camera for Live Price-Tag OCR", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text("Or tap any sample tag below right away.", color = TextSecondary, fontSize = 12.sp)
-                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Filled.DocumentScanner, contentDescription = null, tint = SolanaEmerald, modifier = Modifier.size(32.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("Camera Off (Battery Saver)", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("Tap Open Camera to scan receipts, price tags, QR & barcodes.", color = TextSecondary, fontSize = 12.sp)
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
                     Button(
-                        onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                        onClick = {
+                            hardware.vibrateTick()
+                            if (hasCameraPermission) {
+                                if (state.ocrLocked) viewModel.toggleOcrLock()
+                                cameraOpen = true
+                            } else {
+                                permissionLauncher.launch(Manifest.permission.CAMERA)
+                            }
+                        },
                         colors = ButtonDefaults.buttonColors(containerColor = SolanaEmerald, contentColor = Obsidian),
-                    ) { Text("Enable Camera", fontWeight = FontWeight.Bold) }
+                        shape = RoundedCornerShape(12.dp),
+                    ) { Text("Scan", fontWeight = FontWeight.Bold) }
                 }
             }
         }
 
-        // ---- Quick Sample Real-World Price Tags (for instant desk / judge testing) ----
+        // Show detected non-Solana retail barcode pill if scanned
+        lastBarcodeText?.let { code ->
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = SkyCyan.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, SkyCyan.copy(alpha = 0.4f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Filled.QrCodeScanner, contentDescription = null, tint = SkyCyan, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Scanned Code: $code",
+                            color = TextPrimary,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Surface(
+                        onClick = { lastBarcodeText = null },
+                        color = Color.Transparent,
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = "Clear", tint = TextMuted, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
+
+        // ---- Quick Sample Real-World Price Tags ----
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -238,6 +372,13 @@ fun TagLensScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
                         SolTagEngine.formatFiat(tag.amount, tag.currency),
                         style = MaterialTheme.typography.headlineMedium,
                         color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "Matched: ${tag.rawMatch}",
+                        color = TextMuted,
+                        fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -285,6 +426,8 @@ fun TagLensScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
         Button(
             onClick = {
                 hardware.vibrateSuccess()
+                cameraOpen = false
+                torchOn = false
                 viewModel.sendCurrentTagToSplitPay()
             },
             modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -316,8 +459,12 @@ private fun PresetChip(label: String, onClick: () -> Unit) {
 @Composable
 private fun TagLensOverlay(
     detectedLabel: String,
+    liveSnippet: String?,
     isLocked: Boolean,
+    torchOn: Boolean,
+    onToggleTorch: () -> Unit,
     onToggleLock: () -> Unit,
+    onCloseCamera: () -> Unit,
 ) {
     val transition = rememberInfiniteTransition(label = "ocr-laser")
     val y by transition.animateFloat(
@@ -326,79 +473,158 @@ private fun TagLensOverlay(
         animationSpec = infiniteRepeatable(tween(2000), RepeatMode.Reverse),
         label = "ocr-y",
     )
-    Box(modifier = Modifier.fillMaxSize().padding(18.dp)) {
+    Box(modifier = Modifier.fillMaxSize().padding(14.dp)) {
         if (!isLocked) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.dp)
-                    .offset(y = (180 * y).dp)
+                    .offset(y = (205 * y).dp)
                     .background(SolanaEmerald.copy(alpha = 0.8f)),
             )
         }
         val bColor = if (isLocked) SolanaPurple else SolanaEmerald
-        val br = Modifier.size(24.dp)
+        val br = Modifier.size(22.dp)
         Box(br.align(Alignment.TopStart).border(3.dp, bColor, RoundedCornerShape(topStart = 10.dp)))
-        Box(br.align(Alignment.TopEnd).border(3.dp, bColor, RoundedCornerShape(topEnd = 10.dp)))
         Box(br.align(Alignment.BottomStart).border(3.dp, bColor, RoundedCornerShape(bottomStart = 10.dp)))
         Box(br.align(Alignment.BottomEnd).border(3.dp, bColor, RoundedCornerShape(bottomEnd = 10.dp)))
 
-        Surface(
-            onClick = onToggleLock,
-            shape = RoundedCornerShape(999.dp),
-            color = Obsidian.copy(alpha = 0.86f),
-            border = BorderStroke(1.dp, bColor),
-            modifier = Modifier.align(Alignment.BottomCenter),
+        // Top-right Flash + Close Camera controls
+        Row(
+            modifier = Modifier.align(Alignment.TopEnd),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Surface(
+                onClick = onToggleTorch,
+                shape = RoundedCornerShape(999.dp),
+                color = Obsidian.copy(alpha = 0.82f),
+                border = BorderStroke(1.dp, if (torchOn) Amber else GlassBorder),
             ) {
                 Icon(
-                    if (isLocked) Icons.Filled.Lock else Icons.Filled.LockOpen,
-                    contentDescription = "Lock OCR",
-                    tint = bColor,
-                    modifier = Modifier.size(14.dp),
+                    if (torchOn) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
+                    contentDescription = "Flash",
+                    tint = if (torchOn) Amber else TextPrimary,
+                    modifier = Modifier.padding(7.dp).size(18.dp),
                 )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "$detectedLabel  •  ${if (isLocked) "Tap to Resume" else "Tap to Freeze"}",
-                    color = TextPrimary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
+            }
+            Surface(
+                onClick = onCloseCamera,
+                shape = RoundedCornerShape(999.dp),
+                color = Obsidian.copy(alpha = 0.85f),
+                border = BorderStroke(1.dp, Crimson),
+            ) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = "Close Camera",
+                    tint = Crimson,
+                    modifier = Modifier.padding(7.dp).size(18.dp),
                 )
+            }
+        }
+
+        // Bottom live OCR + Freeze/Resume HUD
+        Column(
+            modifier = Modifier.align(Alignment.BottomCenter),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (!liveSnippet.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Obsidian.copy(alpha = 0.78f),
+                ) {
+                    Text(
+                        "Reading: $liveSnippet",
+                        color = Amber,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+            Surface(
+                onClick = onToggleLock,
+                shape = RoundedCornerShape(999.dp),
+                color = Obsidian.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, bColor),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        if (isLocked) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                        contentDescription = "Lock OCR",
+                        tint = bColor,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "$detectedLabel • ${if (isLocked) "Tap Resume" else "Tap Freeze"}",
+                        color = TextPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
 }
 
+/**
+ * High-resolution (1280x720) alternating-frame ML Kit analyzer:
+ * - Even frames -> BarcodeScanning (ALL formats: QR, EAN-13, UPC-A, Code-128, etc.)
+ * - Odd frames  -> TextRecognition (receipts, price stickers, cafe menus)
+ * Never reuses the same InputImage across two processors -> 100% reliable on Android 11–15!
+ */
 @Composable
-private fun DualOcrQrCameraPreview(
+private fun AlternatingOcrBarcodeCamera(
     defaultCurrency: String,
     isLocked: Boolean,
+    torchEnabled: Boolean,
     modifier: Modifier = Modifier,
+    onRawTextSeen: (String) -> Unit,
     onPriceDetected: (SolTagEngine.ParsedPriceTag) -> Unit,
-    onQrDetected: (String) -> Unit,
+    onBarcodeDetected: (raw: String, formatLabel: String) -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val executor = remember { Executors.newSingleThreadExecutor() }
     val textRecognizer = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
-    val qrScanner = remember {
+    val barcodeScanner = remember {
         BarcodeScanning.getClient(
-            BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build(),
+            BarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS)
+                .build(),
         )
     }
-    val lastOcrMs = remember { AtomicLong(0L) }
+    val frameCounter = remember { AtomicInteger(0) }
+    val lastProcessMs = remember { AtomicLong(0L) }
     val lockedRef = remember { mutableStateOf(isLocked) }
     lockedRef.value = isLocked
 
+    var boundCamera by remember { mutableStateOf<Camera?>(null) }
+    val mainExecutor = remember(context) { ContextCompat.getMainExecutor(context) }
+
+    // Apply Flash/Torch toggle immediately on bound camera
+    DisposableEffect(torchEnabled, boundCamera) {
+        try {
+            if (boundCamera?.cameraInfo?.hasFlashUnit() == true) {
+                boundCamera?.cameraControl?.enableTorch(torchEnabled)
+            }
+        } catch (_: Exception) {
+        }
+        onDispose { }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
+            try { boundCamera?.cameraControl?.enableTorch(false) } catch (_: Exception) { }
             try { ProcessCameraProvider.getInstance(context).get().unbindAll() } catch (_: Exception) { }
             try { textRecognizer.close() } catch (_: Exception) { }
-            try { qrScanner.close() } catch (_: Exception) { }
+            try { barcodeScanner.close() } catch (_: Exception) { }
             executor.shutdown()
         }
     }
@@ -406,49 +632,84 @@ private fun DualOcrQrCameraPreview(
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            val previewView = PreviewView(ctx)
+            val previewView = PreviewView(ctx).apply {
+                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            }
             val future = ProcessCameraProvider.getInstance(ctx)
             future.addListener({
                 try {
                     val provider = future.get()
-                    val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
+                    val resSelector = ResolutionSelector.Builder()
+                        .setResolutionStrategy(
+                            ResolutionStrategy(
+                                Size(1280, 720),
+                                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+                            ),
+                        )
+                        .build()
+                    val preview = Preview.Builder()
+                        .setResolutionSelector(resSelector)
+                        .build()
+                        .also { it.setSurfaceProvider(previewView.surfaceProvider) }
+
                     val analysis = ImageAnalysis.Builder()
+                        .setResolutionSelector(resSelector)
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .build()
+
                     analysis.setAnalyzer(executor) { imageProxy ->
                         val mediaImage = imageProxy.image
                         val now = System.currentTimeMillis()
-                        if (mediaImage == null || now - lastOcrMs.get() < 450L) {
+                        if (mediaImage == null || now - lastProcessMs.get() < 300L) {
                             imageProxy.close()
                             return@setAnalyzer
                         }
-                        lastOcrMs.set(now)
+                        lastProcessMs.set(now)
                         val inputImage = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-                        qrScanner.process(inputImage)
-                            .addOnSuccessListener { barcodes ->
-                                val raw = barcodes.firstOrNull()?.rawValue
-                                if (!raw.isNullOrBlank()) {
-                                    onQrDetected(raw)
+                        val step = frameCounter.getAndIncrement()
+
+                        if (step % 2 == 0) {
+                            // Even frame: Scan ALL Barcode & QR formats
+                            barcodeScanner.process(inputImage)
+                                .addOnSuccessListener { barcodes ->
+                                    val first = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }
+                                    val value = first?.rawValue
+                                    if (!value.isNullOrBlank()) {
+                                        val label = if (first.format == Barcode.FORMAT_QR_CODE) "QR" else "Barcode"
+                                        mainExecutor.execute { onBarcodeDetected(value, label) }
+                                    }
                                 }
-                            }
-                            .addOnCompleteListener {
-                                if (!lockedRef.value) {
-                                    textRecognizer.process(inputImage)
-                                        .addOnSuccessListener { visionText ->
-                                            val parsed = SolTagEngine.extractPriceTagFromOcrText(visionText.text, defaultCurrency)
-                                            if (parsed != null) onPriceDetected(parsed)
+                                .addOnCompleteListener { imageProxy.close() }
+                        } else if (!lockedRef.value) {
+                            // Odd frame: High-res Text OCR for printed receipts & price tags
+                            textRecognizer.process(inputImage)
+                                .addOnSuccessListener { visionText ->
+                                    val full = visionText.text
+                                    if (full.isNotBlank()) {
+                                        val cleanLine = full.replace("\n", " ").trim().take(42)
+                                        mainExecutor.execute { onRawTextSeen(cleanLine) }
+                                        val parsed = SolTagEngine.extractPriceTagFromOcrText(full, defaultCurrency)
+                                        if (parsed != null) {
+                                            mainExecutor.execute { onPriceDetected(parsed) }
                                         }
-                                        .addOnCompleteListener { imageProxy.close() }
-                                } else {
-                                    imageProxy.close()
+                                    }
                                 }
-                            }
+                                .addOnCompleteListener { imageProxy.close() }
+                        } else {
+                            imageProxy.close()
+                        }
                     }
+
                     provider.unbindAll()
-                    provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                    boundCamera = provider.bindToLifecycle(
+                        lifecycleOwner,
+                        CameraSelector.DEFAULT_BACK_CAMERA,
+                        preview,
+                        analysis,
+                    )
                 } catch (_: Exception) {
                 }
-            }, ContextCompat.getMainExecutor(ctx))
+            }, mainExecutor)
             previewView
         },
     )

@@ -21,6 +21,11 @@ class SolTagEngineTest {
         assertNotNull(t2)
         assertEquals("IDR", t2!!.currency)
         assertEquals(55_000.0, t2.amount, 0.01)
+
+        val t3 = SolTagEngine.extractPriceTagFromOcrText("INDOMARET\nAIR MINERAL 4,500\nTOTAL 27,500\nTUNAI 50,000", "IDR")
+        assertNotNull(t3)
+        assertEquals("IDR", t3!!.currency)
+        assertEquals(27_500.0, t3.amount, 0.01)
     }
 
     @Test
