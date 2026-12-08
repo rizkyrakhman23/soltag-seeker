@@ -1,122 +1,370 @@
 package com.soltag_seeker
 
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Color as AndroidColor
+import android.nfc.NfcAdapter
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.Nfc
+import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.soltag_seeker.ui.theme.SoltagSeekerTheme
-import com.solanamobile.seekerconnect.compose.SeekerConnectButton
 import com.solanamobile.seekerconnect.compose.SeekerConnectDialogs
+import com.soltag_seeker.hardware.DeviceHardwareManager
+import com.soltag_seeker.ui.components.CoinGeckoAttributionPill
+import com.soltag_seeker.ui.screens.NfcSplitPayScreen
+import com.soltag_seeker.ui.screens.TagLensScreen
+import com.soltag_seeker.ui.screens.WalletSeekerScreen
+import com.soltag_seeker.ui.screens.XRayRadarScreen
+import com.soltag_seeker.ui.theme.GlassBorder
+import com.soltag_seeker.ui.theme.GlassCard
+import com.soltag_seeker.ui.theme.Obsidian
+import com.soltag_seeker.ui.theme.SolanaEmerald
+import com.soltag_seeker.ui.theme.SoltagSeekerTheme
+import com.soltag_seeker.ui.theme.TextMuted
+import com.soltag_seeker.ui.theme.TextPrimary
 
 class MainActivity : ComponentActivity() {
+
+    private lateinit var viewModel: MainViewModel
+    private lateinit var hardware: DeviceHardwareManager
+    private var nfcAdapter: NfcAdapter? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+        )
+        viewModel = ViewModelProvider(this)[MainViewModel::class.java]
+        hardware = DeviceHardwareManager(this)
+        DeviceHardwareManager.createNotificationChannel(this)
+        nfcAdapter = try { NfcAdapter.getDefaultAdapter(this) } catch (_: Exception) { null }
+        handleIntent(intent)
 
         setContent {
             SoltagSeekerTheme {
-                val viewModel: MainViewModel = viewModel()
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
+                var settingsOpen by remember { mutableStateOf(false) }
+                var proxyUrl by remember { mutableStateOf(viewModel.customBaseUrl() ?: "") }
+                var apiKey by remember { mutableStateOf("") }
 
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    WalletScreen(
-                        state = state,
-                        onConnect = { viewModel.connect(this) },
-                        onSignMessage = { viewModel.signMessage(this, "Hello from Soltag Seeker!") },
-                        onDisconnect = { viewModel.disconnect() },
-                        modifier = Modifier.padding(innerPadding),
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Obsidian),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .imePadding(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    "SolTag",
+                                    fontSize = 19.sp,
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (state.address != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(SolanaEmerald),
+                                    )
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CoinGeckoAttributionPill()
+                                IconButton(
+                                    onClick = {
+                                        hardware.vibrateTick()
+                                        settingsOpen = true
+                                    },
+                                    modifier = Modifier.size(36.dp),
+                                ) {
+                                    Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = TextMuted)
+                                }
+                            }
+                        }
+
+                        Box(modifier = Modifier.weight(1f)) {
+                            when (state.activeTab) {
+                                0 -> TagLensScreen(viewModel = viewModel)
+                                1 -> NfcSplitPayScreen(
+                                    viewModel = viewModel,
+                                    onSignSplitPayment = { uri, label, ways ->
+                                        viewModel.signSplitPayIntent(this@MainActivity, uri, label, ways)
+                                    },
+                                    onConnectWallet = { viewModel.connect(this@MainActivity) },
+                                )
+                                2 -> XRayRadarScreen(
+                                    viewModel = viewModel,
+                                    onSignAudit = { audit, score ->
+                                        viewModel.signAuditReceipt(this@MainActivity, audit, score)
+                                    },
+                                    onConnectWallet = { viewModel.connect(this@MainActivity) },
+                                )
+                                else -> WalletSeekerScreen(
+                                    viewModel = viewModel,
+                                    onConnect = { viewModel.connect(this@MainActivity) },
+                                    onSignMessage = { msg -> viewModel.signMessage(this@MainActivity, msg) },
+                                    onDisconnect = { viewModel.disconnect() },
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(80.dp))
+                    }
+
+                    FloatingBottomNav(
+                        selected = state.activeTab,
+                        onSelect = { idx ->
+                            if (idx != state.activeTab) {
+                                hardware.vibrateTick()
+                                viewModel.selectTab(idx)
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
                     )
                 }
+
                 SeekerConnectDialogs(viewModel.dialogs)
+
+                if (settingsOpen) {
+                    AlertDialog(
+                        onDismissRequest = { settingsOpen = false },
+                        title = { Text("Settings (Optional)", color = TextPrimary) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    "Leave blank to use public CoinGecko + GeckoTerminal endpoints (zero keys in APK). Optional proxy URL or Analyst key is stored locally in SharedPreferences only.",
+                                    color = TextMuted,
+                                    fontSize = 12.sp,
+                                )
+                                OutlinedTextField(
+                                    value = proxyUrl,
+                                    onValueChange = { proxyUrl = it },
+                                    label = { Text("Custom proxy base URL") },
+                                    placeholder = { Text("https://your-worker.workers.dev") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                OutlinedTextField(
+                                    value = apiKey,
+                                    onValueChange = { apiKey = it },
+                                    label = { Text("CoinGecko Analyst key") },
+                                    placeholder = { Text("x-cg-pro-api-key") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Text(
+                                    if (viewModel.apiKeySet()) "Key saved on device." else "No key saved (using public API).",
+                                    color = TextMuted,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                viewModel.saveSettings(proxyUrl, apiKey)
+                                settingsOpen = false
+                            }) { Text("Save", color = SolanaEmerald) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { settingsOpen = false }) { Text("Cancel", color = TextMuted) }
+                        },
+                        containerColor = GlassCard,
+                    )
+                }
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        try {
+            val adapter = nfcAdapter ?: return
+            if (!adapter.isEnabled) return
+            val intent = Intent(this, javaClass).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+            val pending = PendingIntent.getActivity(this, 0, intent, flags)
+            val ndefFilter = IntentFilter(NfcAdapter.ACTION_NDEF_DISCOVERED).apply {
+                try { addDataScheme("solana") } catch (_: Exception) { }
+            }
+            adapter.enableForegroundDispatch(
+                this,
+                pending,
+                arrayOf(ndefFilter, IntentFilter(NfcAdapter.ACTION_TECH_DISCOVERED), IntentFilter(NfcAdapter.ACTION_TAG_DISCOVERED)),
+                null,
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun onPause() {
+        try { nfcAdapter?.disableForegroundDispatch(this) } catch (_: Exception) { }
+        super.onPause()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        if (intent == null) return
+        if (intent.hasExtra("soltag_tab")) {
+            viewModel.selectTab(intent.getIntExtra("soltag_tab", 0))
+        }
+        if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            val shared = intent.getStringExtra(Intent.EXTRA_TEXT)
+            if (!shared.isNullOrBlank()) {
+                hardware.vibrateTick()
+                viewModel.handleSharedText(shared)
+                return
+            }
+        }
+        val writeUri = viewModel.uiState.value.pendingNfcWriteUri
+        val tag = hardware.extractTag(intent)
+        if (writeUri != null && tag != null) {
+            val result = hardware.writeNfcUri(tag, writeUri)
+            if (result.startsWith("NFC write OK")) hardware.vibrateSuccess() else hardware.vibrateDanger()
+            viewModel.clearNfcWrite(result)
+            return
+        }
+        val uri = hardware.readNdefUri(intent)
+        if (uri != null) {
+            hardware.vibrateSuccess()
+            viewModel.setNfcReceived(uri)
+        } else if (tag != null) {
+            hardware.vibrateTick()
+            viewModel.setNfcStatus("NFC tag detected! Tap 'NFC Write' first to write a Solana Pay URI.")
         }
     }
 }
 
+private data class NavItem(val label: String, val icon: ImageVector)
+
 @Composable
-fun WalletScreen(
-    state: WalletUiState,
-    onConnect: () -> Unit,
-    onSignMessage: () -> Unit,
-    onDisconnect: () -> Unit,
+private fun FloatingBottomNav(
+    selected: Int,
+    onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    val items = listOf(
+        NavItem("TagLens", Icons.Filled.DocumentScanner),
+        NavItem("Split", Icons.Filled.Nfc),
+        NavItem("X-Ray", Icons.Filled.Radar),
+        NavItem("Wallet", Icons.Filled.AccountBalanceWallet),
+    )
+    Row(
         modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .background(GlassCard.copy(alpha = 0.96f))
+            .border(1.dp, GlassBorder, RoundedCornerShape(28.dp))
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = "Soltag Seeker + Seeker Connect",
-            style = MaterialTheme.typography.titleLarge,
-            textAlign = TextAlign.Center,
-        )
-        if (state.address == null) {
-            SeekerConnectButton(onClick = onConnect, enabled = !state.isLoading)
-        } else {
-            Text(
-                text = "Connected: ${state.address.take(4)}…${state.address.takeLast(4)}",
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Button(onClick = onSignMessage, enabled = !state.isLoading) {
-                Text("Sign message")
-            }
-            OutlinedButton(onClick = onDisconnect, enabled = !state.isLoading) {
-                Text("Disconnect")
+        items.forEachIndexed { index, item ->
+            val isSelected = index == selected
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(if (isSelected) SolanaEmerald.copy(alpha = 0.16f) else Color.Transparent)
+                    .clickable { onSelect(index) }
+                    .padding(horizontal = 4.dp, vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(
+                    item.icon,
+                    contentDescription = item.label,
+                    tint = if (isSelected) SolanaEmerald else TextMuted,
+                    modifier = Modifier.size(21.dp),
+                )
+                Text(
+                    item.label,
+                    color = if (isSelected) SolanaEmerald else TextMuted,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                )
             }
         }
-        state.message?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-fun WalletScreenDisconnectedPreview() {
-    SoltagSeekerTheme {
-        WalletScreen(
-            state = WalletUiState(),
-            onConnect = {},
-            onSignMessage = {},
-            onDisconnect = {},
-        )
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-fun WalletScreenConnectedPreview() {
-    SoltagSeekerTheme {
-        WalletScreen(
-            state = WalletUiState(address = "Ho5vmods3ZvjAegHJ8mZTnDa1zbp2Rw4HDNy8Ni2bjfU"),
-            onConnect = {},
-            onSignMessage = {},
-            onDisconnect = {},
-        )
     }
 }

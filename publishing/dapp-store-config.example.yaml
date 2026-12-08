@@ -1,0 +1,21 @@
+# Solana dApp Store Publishing Manifest Template (SolTag)
+# Reference: https://docs.solanamobile.com/dapp-store/intro
+publisher:
+  name: "Rizky Suhamdi Rakhman"
+  website: "https://rizkyrakhman23.github.io"
+  email: "rizkyrakhman@gmail.com"
+app:
+  name: "SolTag"
+  android_package: "com.soltag_seeker"
+  urls:
+    license_url: "https://github.com/rizkyrakhman23/soltag-seeker/blob/main/LICENSE"
+    copyright_url: "https://github.com/rizkyrakhman23/soltag-seeker/blob/main/LICENSE"
+    privacy_policy_url: "https://github.com/rizkyrakhman23/soltag-seeker#privacy"
+    website: "https://github.com/rizkyrakhman23/soltag-seeker"
+release:
+  catalog:
+    en-US:
+      name: "SolTag — Live Price-Tag OCR & NFC Split-Pay"
+      short_description: "Point camera at any receipt or price tag for live CoinGecko SOL/xStocks cost, GPS NFC split-pay & Solana X-Ray."
+      long_description: "SolTag turns Solana Seeker into a real-world purchasing-power lens and non-custodial NFC bill splitter powered by CoinGecko multi-fiat & onchain data."
+      new_in_version: "Initial Seeker release: TagLens live price OCR, GPS auto-currency, NFC split-pay, Mint/Freeze Authority X-Ray, 24h OHLCV sparklines, Share Sheet, and 4x2 Home Widget."

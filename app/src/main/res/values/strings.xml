@@ -1,3 +1,4 @@
 <resources>
-    <string name="app_name">Soltag Seeker</string>
+    <string name="app_name">SolTag</string>
+    <string name="widget_label">SolTag Live Rates &amp; Quick Scan</string>
 </resources>
