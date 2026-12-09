@@ -287,7 +287,7 @@ fun TagLensScreen(
                                     torchOn = false
                                     viewModel.onGlobalPaymentQrDetected(globalQr)
                                 }
-                                solPay != null && solPay.amount != null -> {
+                                solPay != null -> {
                                     cameraOpen = false
                                     torchOn = false
                                     viewModel.handleSolanaDeepLink(raw)
@@ -446,8 +446,28 @@ fun TagLensScreen(
                             Text(code, color = c.textPrimary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    Surface(onClick = { lastBarcodeText = null }, color = Color.Transparent) {
-                        Icon(Icons.Filled.Close, contentDescription = "Clear", tint = c.textMuted, modifier = Modifier.size(16.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(
+                            onClick = {
+                                hardware.vibrateTick()
+                                cameraOpen = false
+                                torchOn = false
+                                viewModel.selectTab(1)
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                            color = c.accent,
+                        ) {
+                            Text(
+                                "Pay →",
+                                color = c.onAccent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                        Surface(onClick = { lastBarcodeText = null }, color = Color.Transparent) {
+                            Icon(Icons.Filled.Close, contentDescription = "Clear", tint = c.textMuted, modifier = Modifier.size(16.dp))
+                        }
                     }
                 }
             }

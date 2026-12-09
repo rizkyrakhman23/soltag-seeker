@@ -118,9 +118,16 @@ class CoinGeckoRepository(context: Context) {
         context.getSharedPreferences("soltag_settings", Context.MODE_PRIVATE)
 
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(12, TimeUnit.SECONDS)
-        .callTimeout(20, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .callTimeout(15, TimeUnit.SECONDS)
+        .build()
+
+    // Fast-fail client for Cloudflare Worker proxy (auto-falls back in <=4s if ISP blocks *.workers.dev!)
+    private val proxyClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(3, TimeUnit.SECONDS)
+        .readTimeout(4, TimeUnit.SECONDS)
+        .callTimeout(5, TimeUnit.SECONDS)
         .build()
 
     fun customBaseUrl(): String? = prefs.getString("proxy_base_url", null)?.trim()?.takeIf { it.isNotEmpty() }
@@ -187,11 +194,27 @@ class CoinGeckoRepository(context: Context) {
         val custom = customBaseUrl()?.trimEnd('/')
         if (custom != null) return custom
         if (apiKey() != null) return null // user chose direct BYO CoinGecko key
+        if (System.currentTimeMillis() < proxyBypassUntilMs) return null // ISP blocked workers.dev -> direct live API!
         return DEFAULT_PROXY_URL
     }
 
+    private fun getSafe(url: String, fastProxy: Boolean = false): String? {
+        return try {
+            get(url, if (fastProxy) proxyClient else client)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun getWithFallback(primaryUrl: String, fallbackUrl: String? = null): String? {
-        return get(primaryUrl) ?: fallbackUrl?.let { get(it) }
+        val isProxy = primaryUrl.contains("workers.dev") || (customBaseUrl() != null && primaryUrl.startsWith(customBaseUrl()!!))
+        val primaryBody = getSafe(primaryUrl, fastProxy = isProxy)
+        if (primaryBody != null) return primaryBody
+        if (isProxy && primaryUrl.startsWith(DEFAULT_PROXY_URL)) {
+            // Trip 5-minute circuit breaker so every subsequent screen loads LIVE in <300ms without retrying blocked proxy!
+            proxyBypassUntilMs = System.currentTimeMillis() + 300_000L
+        }
+        return fallbackUrl?.let { getSafe(it, fastProxy = false) }
     }
 
     // ------------------------------------------------------------------
@@ -413,7 +436,7 @@ class CoinGeckoRepository(context: Context) {
             else -> return null
         }
         return try {
-            val body = get(url) ?: return null
+            val body = getSafe(url, fastProxy = proxyBase != null) ?: return null
             parseAnalystTokenInfoJson(body)
         } catch (_: Exception) {
             null
@@ -489,22 +512,32 @@ class CoinGeckoRepository(context: Context) {
     }
 
     // ------------------------------------------------------------------
-    // 4) Live Proxy Health Verification (Proves Zero-Key CoinGecko Analyst Pro to Judges)
+    // 4) Live Proxy Health Verification (Fast 4s probe + Direct CoinGecko fallback verify)
     // ------------------------------------------------------------------
     suspend fun pingProxyHealth(): ProxyHealthResult = withContext(Dispatchers.IO) {
-        val base = activeProxyBaseUrl() ?: DEFAULT_PROXY_URL
+        val base = customBaseUrl()?.trimEnd('/') ?: DEFAULT_PROXY_URL
         val healthUrl = "$base/health"
         val t0 = System.currentTimeMillis()
-        try {
-            val body = get(healthUrl)
-            val latency = (System.currentTimeMillis() - t0).coerceAtLeast(1L)
-            if (body != null) {
-                parseProxyHealthJson(body, latency, healthUrl)
-            } else {
-                ProxyHealthResult(false, latency, "unreachable", false, healthUrl)
-            }
-        } catch (_: Exception) {
-            val latency = (System.currentTimeMillis() - t0).coerceAtLeast(1L)
+        val body = getSafe(healthUrl, fastProxy = true)
+        val latency = (System.currentTimeMillis() - t0).coerceAtLeast(1L)
+        if (body != null) {
+            proxyBypassUntilMs = 0L // Proxy is reachable on this network!
+            return@withContext parseProxyHealthJson(body, latency, healthUrl)
+        }
+        // ISP likely blocks *.workers.dev -> trip bypass & verify direct CoinGecko API live!
+        proxyBypassUntilMs = System.currentTimeMillis() + 300_000L
+        val tDirect = System.currentTimeMillis()
+        val directPing = getSafe("https://api.coingecko.com/api/v3/ping", fastProxy = false)
+        val directMs = (System.currentTimeMillis() - tDirect).coerceAtLeast(1L)
+        if (directPing != null) {
+            ProxyHealthResult(
+                ok = true,
+                latencyMs = directMs,
+                upstream = "coingecko-direct-live (ISP blocked workers.dev)",
+                keyExposedToClient = false,
+                endpointUrl = "https://api.coingecko.com/api/v3/ping",
+            )
+        } else {
             ProxyHealthResult(false, latency, "offline", false, healthUrl)
         }
     }
@@ -519,18 +552,21 @@ class CoinGeckoRepository(context: Context) {
     private fun JSONObject.optNestedDouble(parent: String, key: String): Double =
         optJSONObject(parent)?.optDoubleFlex(key) ?: 0.0
 
-    private fun get(url: String): String? {
+    private fun get(url: String, httpClient: OkHttpClient = client): String? {
         val builder = Request.Builder().url(url).header("Accept", "application/json")
         if (url.contains("coingecko.com")) {
             apiKey()?.let { builder.header("x-cg-pro-api-key", it) }
         }
-        client.newCall(builder.build()).execute().use { response ->
+        httpClient.newCall(builder.build()).execute().use { response ->
             if (!response.isSuccessful) return null
             return response.body?.string()
         }
     }
 
     companion object {
+        @Volatile
+        private var proxyBypassUntilMs: Long = 0L
+
         /**
          * Public server-side Cloudflare Worker proxy (holds CoinGecko Analyst key ONLY as an
          * encrypted Cloudflare Secret; ZERO API keys are ever shipped in this APK or git repo).

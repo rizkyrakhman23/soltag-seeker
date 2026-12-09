@@ -710,8 +710,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 customTipFlatFiat = null,
                 roundUpEnabled = false,
                 ocrLocked = true,
+                activeTab = 1, // Jump directly to Pay / QR ready to pay!
+                message = "${qr.railName} • ${qr.merchantName} (${SolTagEngine.formatFiat(amt, profile.code)}) — Ready to Pay!",
             )
         }
+        lockCoinGeckoRate60s()
     }
 
     fun handleSharedScreenshotOcr(ocrText: String?) {
