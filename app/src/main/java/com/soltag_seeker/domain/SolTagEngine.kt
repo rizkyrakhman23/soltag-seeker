@@ -1,6 +1,7 @@
 package com.soltag_seeker.domain
 
 import java.math.BigDecimal
+import java.math.BigInteger
 import java.math.RoundingMode
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -8,14 +9,14 @@ import java.util.Locale
 import kotlin.math.abs
 
 /**
- * Pure Kotlin domain engine for SolTag (0 Android dependencies — 100% JVM unit-testable).
+ * Pure Kotlin domain engine for SolTag v2.0 (0 Android dependencies — 100% JVM unit-testable).
  *
  * Covers:
- * 1) Real-world price-tag & receipt OCR extraction (Rp/IDR, $, €, ¥, S$, £)
+ * 1) Real-world price-tag & receipt OCR extraction across 26 global currencies + Net-Receipt detection
  * 2) Multi-fiat CoinGecko purchasing-power conversion (SOL, USDC, JUP, BONK, NVDAx, TSLAx) + Bill Split
- * 3) Share-Sheet URL / text Solana mint extraction
+ * 3) Share-Sheet URL / text Solana mint extraction + Base58 encode/decode
  * 4) On-chain Mint/Freeze Authority + CoinGecko wash-trade safety scoring
- * 5) Solana Pay URI spec builder & parser + Base58 validation
+ * 5) Solana Pay URI spec builder & parser + backwards-compatible EMVCo wrapper
  */
 object SolTagEngine {
 
@@ -40,7 +41,7 @@ object SolTagEngine {
         "TSLAx" to TSLAX_MINT,
     )
 
-    val SUPPORTED_FIATS = listOf("IDR", "USD", "SGD", "JPY", "EUR", "GBP")
+    val SUPPORTED_FIATS: List<String> = RegionalCultureEngine.ALL_CURRENCIES.map { it.code }
 
     val TOKEN_DECIMALS: Map<String, Int> = mapOf(
         "SOL" to 6,
@@ -55,51 +56,75 @@ object SolTagEngine {
     private const val BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
     // ------------------------------------------------------------------
-    // 1) Real-World Price-Tag & Receipt OCR Extractor
+    // 1) Real-World Price-Tag & Receipt OCR Extractor (26 Global Currencies)
     // ------------------------------------------------------------------
     data class ParsedPriceTag(
         val amount: Double,
         val currency: String,
         val rawMatch: String,
+        val isNetReceipt: Boolean = false,
     )
 
+    // Order matters: multi-char symbols (S$, HK$, R$, C$, A$, Mex$, RM, KD, BD, US$) MUST precede bare $
     private val OCR_PATTERNS: List<Pair<String, Regex>> = listOf(
-        // Indonesian Rupiah: "Rp 45.000", "Rp.45,000", "IDR 125.000", "Rp 50K", "R p 15.000"
         "IDR" to Regex("""(?i)(?:R\s*p\.?|IDR)\s*(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d{1,2})?)\s*([kK])?"""),
-        // Singapore Dollar: "S$ 9.50", "SGD 12.00"
-        "SGD" to Regex("""(?i)(?:S\$|SGD)\s*(\d{1,6}(?:[.,]\d{1,2})?)"""),
-        // US Dollar: "$12.50", "USD 45.00"
+        "SGD" to Regex("""(?i)(?:S\$|SGD)\s*(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?)"""),
+        "HKD" to Regex("""(?i)(?:HK\$|HKD)\s*(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?)"""),
+        "BRL" to Regex("""(?i)(?:R\$|BRL)\s*(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)"""),
+        "CAD" to Regex("""(?i)(?:C\$|CA\$|CAD)\s*(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"""),
+        "AUD" to Regex("""(?i)(?:A\$|AU\$|AUD)\s*(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"""),
+        "MXN" to Regex("""(?i)(?:Mex\$|MX\$|MXN)\s*(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"""),
+        "KWD" to Regex("""(?i)(?:KD|KWD)\s*(\d{1,5}(?:\.\d{1,3})?)"""),
+        "BHD" to Regex("""(?i)(?:BD|BHD)\s*(\d{1,5}(?:\.\d{1,3})?)"""),
+        "AED" to Regex("""(?i)(?:AED|DHS\.?)\s*(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"""),
+        "SAR" to Regex("""(?i)(?:SAR|SR)\s*(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"""),
+        "CHF" to Regex("""(?i)(?:CHF|Fr\.?)\s*(\d{1,3}(?:[',]\d{3})*(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?)"""),
+        "MYR" to Regex("""(?i)(?:RM|MYR)\s*(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"""),
         "USD" to Regex("""(?i)(?:US\$|USD|\$)\s*(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"""),
-        // Euro: "€8.90", "EUR 14,50"
-        "EUR" to Regex("""(?i)(?:€|EUR)\s*(\d{1,6}(?:[.,]\d{1,2})?)"""),
-        // Japanese Yen: "¥1,800", "JPY 1200"
+        "EUR" to Regex("""(?i)(?:€|EUR)\s*(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)"""),
+        "GBP" to Regex("""(?i)(?:£|GBP)\s*(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"""),
+        "KRW" to Regex("""(?i)(?:₩|KRW)\s*(\d{1,3}(?:,\d{3})+|\d+)"""),
+        "INR" to Regex("""(?i)(?:₹|INR|Rs\.?)\s*(\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"""),
+        "THB" to Regex("""(?i)(?:฿|THB)\s*(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"""),
+        "PHP" to Regex("""(?i)(?:₱|PHP)\s*(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"""),
+        "VND" to Regex("""(?i)(?:₫|VND)\s*(\d{1,3}(?:[.,]\d{3})+|\d+)"""),
+        "NGN" to Regex("""(?i)(?:₦|NGN)\s*(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\d+)"""),
+        "TRY" to Regex("""(?i)(?:₺|TRY|TL)\s*(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)"""),
+        "RUB" to Regex("""(?i)(?:₽|RUB)\s*(\d{1,3}(?:[\s,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)"""),
+        "CNY" to Regex("""(?i)(?:CNY|RMB)\s*(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"""),
         "JPY" to Regex("""(?i)(?:¥|JPY)\s*(\d{1,3}(?:,\d{3})+|\d+)"""),
-        // British Pound: "£7.99", "GBP 25.00"
-        "GBP" to Regex("""(?i)(?:£|GBP)\s*(\d{1,6}(?:[.,]\d{1,2})?)"""),
     )
 
-    // Indonesian receipt keywords: "TOTAL 27,500", "HARGA : 18.900", "SUBTOTAL 45000", "BAYAR 50.000"
-    private val RECEIPT_TOTAL_LINE = Regex("""(?i)(?:TOTAL|SUBTOTAL|HARGA|TAGIHAN|BAYAR|JUMLAH|AMOUNT|PRICE)\s*[:=]?\s*(?:Rp\.?)?\s*(\d{1,3}(?:[.,]\d{3})+|\d{4,8})""")
+    // Global receipt total keywords across multiple scripts
+    private val RECEIPT_TOTAL_LINE = Regex(
+        """(?i)(?:GRAND\s*TOTAL|TOTAL|SUBTOTAL|HARGA|TAGIHAN|BAYAR|JUMLAH|AMOUNT|PRICE|合計|합계)\s*[:=]?\s*(?:Rp\.?|US\$|\$|€|£|¥|₩|₹)?\s*(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d{1,2})?)""",
+    )
     private val BARE_THOUSANDS = Regex("""\b(\d{1,3}(?:[.,]\d{3})+)\b""")
     private val BARE_K_SUFFIX = Regex("""(?i)\b(\d{1,4})\s*k\b""")
 
     /**
-     * Scans raw ML Kit OCR text from a physical price tag, cafe menu, or receipt
-     * and returns the most prominent monetary price detected.
+     * Scans raw ML Kit OCR text from a physical price tag, receipt, or shopping screenshot
+     * and returns the most prominent monetary price detected plus Net-Receipt detection.
      */
     fun extractPriceTagFromOcrText(rawText: String?, defaultCurrency: String = "IDR"): ParsedPriceTag? {
         if (rawText.isNullOrBlank()) return null
+        val isNet = RegionalCultureEngine.looksLikeNetReceipt(rawText)
         val candidates = mutableListOf<ParsedPriceTag>()
 
         for ((currency, regex) in OCR_PATTERNS) {
             regex.findAll(rawText).forEach { m ->
                 val numRaw = m.groupValues[1]
                 val hasK = m.groupValues.size > 2 && m.groupValues[2].equals("k", ignoreCase = true)
-                val parsed = parseLocalizedNumber(numRaw, currency)
+                val effectiveCurrency = if (currency == "JPY" && defaultCurrency.equals("CNY", ignoreCase = true)) {
+                    "CNY"
+                } else {
+                    currency
+                }
+                val parsed = parseLocalizedNumber(numRaw, effectiveCurrency)
                 if (parsed != null && parsed > 0) {
                     val amount = if (hasK) parsed * 1_000.0 else parsed
-                    if (amount in 0.1..500_000_000.0) {
-                        candidates += ParsedPriceTag(amount, currency, m.value.trim())
+                    if (amount in 0.05..500_000_000.0) {
+                        candidates += ParsedPriceTag(amount, effectiveCurrency, m.value.trim(), isNet)
                     }
                 }
             }
@@ -108,23 +133,28 @@ object SolTagEngine {
             return candidates.maxByOrNull { it.amount }
         }
 
-        // Receipt TOTAL / HARGA / SUBTOTAL lines (very common on Indonesian supermarket/cafe receipts without "Rp")
+        // Receipt TOTAL / HARGA / SUBTOTAL lines (without explicit currency symbol)
         RECEIPT_TOTAL_LINE.findAll(rawText).mapNotNull { m ->
             val v = parseLocalizedNumber(m.groupValues[1], defaultCurrency)
-            if (v != null && v in 100.0..500_000_000.0) ParsedPriceTag(v, defaultCurrency, m.value.trim()) else null
+            val minVal = if (RegionalCultureEngine.profileFor(defaultCurrency).decimals == 0) 100.0 else 0.5
+            if (v != null && v in minVal..500_000_000.0) {
+                ParsedPriceTag(v, defaultCurrency, m.value.trim(), true)
+            } else {
+                null
+            }
         }.maxByOrNull { it.amount }?.let { return it }
 
-        // Fallback: bare "45.000" or "27,500" or "45K" on menus/price stickers when defaultCurrency is IDR
-        if (defaultCurrency.equals("IDR", ignoreCase = true)) {
+        // Fallback: bare "45.000" or "27,500" or "45K" on menus/price stickers when zero-decimal currency is active
+        if (defaultCurrency.equals("IDR", ignoreCase = true) || defaultCurrency.equals("VND", ignoreCase = true)) {
             BARE_THOUSANDS.findAll(rawText).mapNotNull { m ->
                 val v = m.groupValues[1].replace(".", "").replace(",", "").toDoubleOrNull()
-                if (v != null && v in 1_000.0..100_000_000.0) ParsedPriceTag(v, "IDR", m.value) else null
+                if (v != null && v in 1_000.0..100_000_000.0) ParsedPriceTag(v, defaultCurrency, m.value, isNet) else null
             }.maxByOrNull { it.amount }?.let { return it }
 
             BARE_K_SUFFIX.find(rawText)?.let { m ->
                 val v = m.groupValues[1].toDoubleOrNull()?.times(1_000.0)
                 if (v != null && v in 1_000.0..50_000_000.0) {
-                    return ParsedPriceTag(v, "IDR", m.value)
+                    return ParsedPriceTag(v, defaultCurrency, m.value, isNet)
                 }
             }
         }
@@ -132,78 +162,51 @@ object SolTagEngine {
     }
 
     private fun parseLocalizedNumber(raw: String, currency: String): Double? {
-        val clean = raw.trim()
-        if (currency == "IDR" || currency == "JPY") {
-            // In IDR receipts, "45.000" or "45,000" means 45000.
-            val digits = clean.replace(".", "").replace(",", "")
-            return digits.toDoubleOrNull()
+        val clean = raw.trim().replace("'", "").replace(" ", "")
+        val decimals = RegionalCultureEngine.profileFor(currency).decimals
+        if (decimals == 0) {
+            return clean.replace(".", "").replace(",", "").toDoubleOrNull()
         }
-        // For EUR, "14,50" -> "14.50"; for USD/SGD/GBP, "1,200.50" -> "1200.50"
-        val normalized = if (currency == "EUR" && clean.contains(',') && !clean.contains('.')) {
-            clean.replace(',', '.')
-        } else {
-            clean.replace(",", "")
+        // European/Brazilian/Turkish decimal comma handling: "14,50" or "1.250,50"
+        val normalized = when {
+            clean.contains(',') && clean.contains('.') -> {
+                if (clean.lastIndexOf(',') > clean.lastIndexOf('.')) {
+                    clean.replace(".", "").replace(',', '.')
+                } else {
+                    clean.replace(",", "")
+                }
+            }
+            currency in setOf("EUR", "BRL", "TRY", "RUB") && clean.contains(',') -> {
+                val afterComma = clean.substringAfterLast(',')
+                if (afterComma.length in 1..2) clean.replace(',', '.') else clean.replace(",", "")
+            }
+            else -> clean.replace(",", "")
         }
         return normalized.toDoubleOrNull()
     }
 
     // ------------------------------------------------------------------
-    // 1b) EMVCo / QRIS Merchant QR Parser (000201... standard used by QRIS, PayNow, PromptPay)
+    // 1b) Backwards-compatible EMVCo / QRIS wrapper (delegates to 11-rail global parser)
     // ------------------------------------------------------------------
     data class EmvQrisInfo(
         val merchantName: String,
         val merchantCity: String,
         val currency: String,
         val amount: Double?,
+        val railName: String = "EMVCo QR",
+        val countryCode: String = "ID",
     )
 
-    /**
-     * Parses standard EMVCo Merchant-Presented QR payloads (starting with "000201")
-     * such as Indonesian QRIS, Singapore PayNow, and global merchant QRs.
-     * Extracts Tag 59 (Merchant Name), Tag 60 (City), Tag 53 (ISO-4217 Currency), and Tag 54 (Amount).
-     */
     fun parseEmvQrisPayload(raw: String?): EmvQrisInfo? {
-        if (raw.isNullOrBlank()) return null
-        val s = raw.trim()
-        if (!s.startsWith("000201") || s.length < 24) return null
-        var idx = 0
-        var merchantName = ""
-        var merchantCity = ""
-        var currency = "IDR"
-        var amount: Double? = null
-        try {
-            while (idx + 4 <= s.length) {
-                val tag = s.substring(idx, idx + 2)
-                val len = s.substring(idx + 2, idx + 4).toIntOrNull() ?: break
-                val start = idx + 4
-                val end = start + len
-                if (end > s.length) break
-                val value = s.substring(start, end)
-                when (tag) {
-                    "53" -> currency = when (value) {
-                        "360" -> "IDR"
-                        "840" -> "USD"
-                        "702" -> "SGD"
-                        "392" -> "JPY"
-                        "978" -> "EUR"
-                        "826" -> "GBP"
-                        else -> "IDR"
-                    }
-                    "54" -> amount = value.toDoubleOrNull()?.takeIf { it > 0 }
-                    "59" -> merchantName = value.trim()
-                    "60" -> merchantCity = value.trim()
-                }
-                idx = end
-            }
-        } catch (_: Exception) {
-            return null
-        }
-        if (merchantName.isBlank()) return null
+        val qr = GlobalCommerceAndSolanaEngine.parseGlobalPaymentQr(raw) ?: return null
+        if (qr.isSolanaPay) return null
         return EmvQrisInfo(
-            merchantName = merchantName,
-            merchantCity = merchantCity.ifBlank { "Merchant" },
-            currency = currency,
-            amount = amount,
+            merchantName = qr.merchantName,
+            merchantCity = qr.merchantCity,
+            currency = qr.currency,
+            amount = qr.amount,
+            railName = qr.railName,
+            countryCode = qr.countryCode,
         )
     }
 
@@ -251,21 +254,14 @@ object SolTagEngine {
         }
     }
 
-    fun currencyForCountryCode(countryCode: String?): String = when (countryCode?.uppercase(Locale.US)) {
-        "ID" -> "IDR"
-        "SG" -> "SGD"
-        "JP" -> "JPY"
-        "GB", "UK" -> "GBP"
-        "DE", "FR", "NL", "ES", "IT", "PT", "BE", "AT", "IE", "FI" -> "EUR"
-        else -> "USD"
-    }
+    fun currencyForCountryCode(countryCode: String?): String =
+        RegionalCultureEngine.currencyForCountryCode(countryCode)
 
     // ------------------------------------------------------------------
-    // 3) Share-Sheet / URL Mint Extraction + Base58
+    // 3) Share-Sheet / URL Mint Extraction + Base58 Encode & Decode
     // ------------------------------------------------------------------
     private val BASE58_CANDIDATE = Regex("""[1-9A-HJ-NP-Za-km-z]{32,44}""")
 
-    /** Extracts a valid Solana Base58 mint from plain text, Solscan, DexScreener, Jupiter, or Solana Pay URIs. */
     fun extractSolanaMintFromSharedText(sharedText: String?): String? {
         if (sharedText.isNullOrBlank()) return null
         parseSolanaPayUri(sharedText)?.let { req ->
@@ -290,6 +286,24 @@ object SolTagEngine {
 
     fun isVerifiedMint(mint: String?): Boolean =
         !mint.isNullOrBlank() && VERIFIED_MINTS.values.any { it == mint.trim() }
+
+    fun encodeBase58(input: ByteArray): String {
+        if (input.isEmpty()) return ""
+        var leadingZeros = 0
+        while (leadingZeros < input.size && input[leadingZeros] == 0.toByte()) {
+            leadingZeros++
+        }
+        var num = BigInteger(1, input)
+        val base = BigInteger.valueOf(58)
+        val sb = StringBuilder()
+        while (num > BigInteger.ZERO) {
+            val divRem = num.divideAndRemainder(base)
+            num = divRem[0]
+            sb.append(BASE58_ALPHABET[divRem[1].toInt()])
+        }
+        repeat(leadingZeros) { sb.append('1') }
+        return sb.reverse().toString()
+    }
 
     fun decodeBase58(input: String): ByteArray {
         var num = BigDecimal.ZERO
@@ -397,7 +411,6 @@ object SolTagEngine {
             reasons += "Unverified long-tail mint"
         }
 
-        // On-chain SPL Mint & Freeze Authority checks (unless verified regulated stable/xStock)
         if (mintAuthorityActive == true && !verified) {
             score -= 20
             reasons += "On-chain Mint Authority ACTIVE — supply can be inflated"
@@ -448,14 +461,8 @@ object SolTagEngine {
     // ------------------------------------------------------------------
     // Formatting helpers
     // ------------------------------------------------------------------
-    fun formatFiat(amount: Double, currency: String): String = when (currency.uppercase(Locale.US)) {
-        "IDR" -> "Rp " + "%,.0f".format(Locale.US, amount).replace(',', '.')
-        "JPY" -> "¥" + "%,.0f".format(Locale.US, amount)
-        "SGD" -> "S$" + "%,.2f".format(Locale.US, amount)
-        "EUR" -> "€" + "%,.2f".format(Locale.US, amount)
-        "GBP" -> "£" + "%,.2f".format(Locale.US, amount)
-        else -> "$" + "%,.2f".format(Locale.US, amount)
-    }
+    fun formatFiat(amount: Double, currency: String): String =
+        RegionalCultureEngine.formatFiat(amount, currency)
 
     fun formatUsd(value: Double): String = when {
         value >= 1_000_000 -> "$" + "%.2f".format(Locale.US, value / 1_000_000) + "M"

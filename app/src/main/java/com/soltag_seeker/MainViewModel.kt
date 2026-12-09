@@ -21,6 +21,9 @@ import com.soltag_seeker.data.SolanaRpcClient
 import com.soltag_seeker.data.TokenAuditResult
 import com.soltag_seeker.data.TopPool
 import com.soltag_seeker.data.TrendingPool
+import com.soltag_seeker.domain.AppLanguage
+import com.soltag_seeker.domain.GlobalCommerceAndSolanaEngine
+import com.soltag_seeker.domain.RegionalCultureEngine
 import com.soltag_seeker.domain.SolTagEngine
 import com.soltag_seeker.hardware.DeviceHardwareManager
 import com.soltag_seeker.hardware.GeoCurrencyResult
@@ -36,6 +39,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 data class SolTagUiState(
     // Official Seeker Connect state
@@ -47,19 +51,35 @@ data class SolTagUiState(
     val balanceLoading: Boolean = false,
     val perks: SeekerPerks? = null,
     val perksLoading: Boolean = false,
+    // Global Localization (16 Languages, decoupled from Payment Culture!)
+    val language: AppLanguage = AppLanguage.EN,
     // Navigation & Market Data
     val activeTab: Int = 0,
     val market: MarketSnapshot? = null,
     val trending: List<TrendingPool> = emptyList(),
     val trendingLive: Boolean = false,
-    // Blue Ocean Tab 1 & 2: Live OCR Price Tag + EMVCo QRIS + GPS Geo-Currency + Split Bill
+    // Tab 1 & 2: Live OCR + 11 Global QR Rails + 12+ Marketplaces + 26 Currencies + 6 Cultural Archetypes
     val detectedTag: SolTagEngine.ParsedPriceTag? = null,
-    val lastQris: SolTagEngine.EmvQrisInfo? = null,
+    val lastGlobalQr: GlobalCommerceAndSolanaEngine.GlobalPaymentQr? = null,
+    val lastMarketplace: GlobalCommerceAndSolanaEngine.MarketplaceContext? = null,
     val ocrLocked: Boolean = false,
-    val geoCurrency: GeoCurrencyResult = GeoCurrencyResult("IDR", "ID", "Device Locale"),
-    val activeFiat: String = "IDR",
-    val activeFiatAmount: Double = 45_000.0,
+    val geoCurrency: GeoCurrencyResult = GeoCurrencyResult("USD", "US", "Device Locale"),
+    val cultureSourceLabel: String = "Device Locale",
+    val activeFiat: String = "USD",
+    val activeFiatAmount: Double = 24.0,
+    val isNetReceipt: Boolean = true, // Anti-double-tax default: Net Bill (0% extra tax!)
+    val menuTaxDeltaPercent: Double = 0.0,
+    val tipPercent: Double = 0.0,
+    val customTipFlatFiat: Double? = null,
+    val roundUpEnabled: Boolean = false,
     val splitWays: Int = 1,
+    // 60-Second CoinGecko Spot Rate Lock
+    val rateLockSecondsLeft: Int = 0,
+    // Direct-to-Server Tip (Atomic Dual-Recipient Solana Tx OR Self-Custodial Digital Cash Tip Pass)
+    val directTipToServer: Boolean = false,
+    val serverWalletInput: String = "",
+    val activeTipPass: GlobalCommerceAndSolanaEngine.DigitalCashTipPass? = null,
+    val tipPassFundedSignature: String? = null,
     // NFC Write / Read (Real Hardware ReaderMode)
     val pendingNfcWriteUri: String? = null,
     val nfcStatus: String? = null,
@@ -94,19 +114,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<SolTagUiState> = _uiState.asStateFlow()
 
     private var liveRefreshJob: Job? = null
+    private var rateLockJob: Job? = null
 
     init {
+        val savedLang = repository.savedLanguage()
         val geo = hardware.detectLocalCurrency()
-        val initialAmt = when (geo.currency) {
-            "IDR" -> 45_000.0
-            "JPY" -> 1_200.0
-            else -> 12.50
-        }
+        val initialCurrency = repository.savedCurrency() ?: geo.currency
+        val profile = RegionalCultureEngine.profileFor(initialCurrency)
         _uiState.update {
             it.copy(
+                language = savedLang,
                 geoCurrency = geo,
-                activeFiat = geo.currency,
-                activeFiatAmount = initialAmt,
+                cultureSourceLabel = if (repository.savedCurrency() != null) "Saved Preference" else geo.source,
+                activeFiat = profile.code,
+                activeFiatAmount = profile.defaultSampleAmount,
+                isNetReceipt = true,
+                menuTaxDeltaPercent = 0.0,
+                tipPercent = profile.defaultTipPercent,
                 detectedTag = null,
             )
         }
@@ -130,7 +154,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ------------------------------------------------------------------
-    // Seeker Connect 0.2.0
+    // Seeker Connect 0.2.0 — Real On-Chain Atomic Tx + Receipt Signing
     // ------------------------------------------------------------------
     fun connect(host: ComponentActivity) = host.lifecycleScope.launch {
         perform { seekerConnect.connect(host); null }
@@ -144,6 +168,102 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(lastSignature = encoded) }
             "Signature: $encoded"
         }
+    }
+
+    /**
+     * Executes a REAL Solana Legacy Transaction via SeekerConnect.signAndSendTransactions:
+     * - 1 instruction when paying a single recipient (Standard Split or Tip-Only)
+     * - 2 ATOMIC instructions in ONE signature when `directTipToServer` is enabled
+     *   (Leg 1: Bill -> Merchant/Host + Leg 2: Tip -> Server Wallet / Digital Cash Tip Pass)
+     */
+    fun executeAtomicSolanaTransfer(
+        host: ComponentActivity,
+        primaryRecipient: String,
+        billSol: Double,
+        tipSol: Double,
+        serverTipRecipient: String?,
+        fallbackReceiptUri: String,
+        fiatLabel: String,
+    ) = host.lifecycleScope.launch {
+        perform {
+            val payer = checkNotNull(_uiState.value.address) { "Connect wallet first." }
+            val legs = mutableListOf<GlobalCommerceAndSolanaEngine.SolTransferLeg>()
+            val billLamports = GlobalCommerceAndSolanaEngine.solToLamports(billSol)
+            val tipLamports = GlobalCommerceAndSolanaEngine.solToLamports(tipSol)
+
+            if (!serverTipRecipient.isNullOrBlank() && SolTagEngine.isValidBase58Address(serverTipRecipient) && tipLamports > 0L) {
+                if (billLamports > 0L) {
+                    legs += GlobalCommerceAndSolanaEngine.SolTransferLeg(primaryRecipient, billLamports)
+                }
+                legs += GlobalCommerceAndSolanaEngine.SolTransferLeg(serverTipRecipient, tipLamports)
+            } else {
+                val totalLamports = (billLamports + tipLamports).coerceAtLeast(1_000L)
+                legs += GlobalCommerceAndSolanaEngine.SolTransferLeg(primaryRecipient, totalLamports)
+            }
+
+            val blockhash = rpcClient.getLatestBlockhash(SolanaRpcClient.DEVNET_URL)
+                ?: throw IllegalStateException("Solana Devnet RPC unreachable for recent blockhash.")
+            val txBytes = GlobalCommerceAndSolanaEngine.buildSolTransferTransaction(
+                payerBase58 = payer,
+                recentBlockhashBase58 = blockhash,
+                legs = legs,
+            )
+            val sigBytes = seekerConnect.signAndSendTransactions(host, listOf(txBytes)).single()
+            val sigBase58 = Base58.encodeToString(sigBytes)
+            _uiState.update {
+                it.copy(
+                    lastSignature = sigBase58,
+                    tipPassFundedSignature = if (serverTipRecipient == it.activeTipPass?.publicKeyBase58) sigBase58 else it.tipPassFundedSignature,
+                )
+            }
+            refreshBalance()
+            val modeLabel = if (legs.size == 2) "Atomic 2-Leg (Bill + Direct Server Tip)" else "On-Chain SOL Transfer"
+            "$modeLabel sent! Tx: $sigBase58"
+        }
+    }
+
+    /** Generates a REAL self-custodial Ed25519 Digital Cash Tip Pass locally on-device. */
+    fun generateDigitalCashTipPass(tipSol: Double, tipFiatLabel: String) {
+        val safeSol = tipSol.coerceAtLeast(0.0001)
+        val pass = GlobalCommerceAndSolanaEngine.generateDigitalCashTipPass(
+            tipAmountSol = safeSol,
+            tipAmountFiatLabel = tipFiatLabel,
+            cluster = "devnet",
+        )
+        _uiState.update {
+            it.copy(
+                activeTipPass = pass,
+                tipPassFundedSignature = null,
+                directTipToServer = true,
+                serverWalletInput = pass.publicKeyBase58,
+                message = "Digital Cash Tip Pass created (${SolTagEngine.shortAddress(pass.publicKeyBase58)}). Fund on-chain via Seeker Connect, then let the server photograph the QR.",
+            )
+        }
+    }
+
+    /** Funds ONLY the generated Digital Cash Tip Pass on-chain (e.g. when the meal was paid by cash/QRIS). */
+    fun fundTipPassOnlyOnChain(host: ComponentActivity) = host.lifecycleScope.launch {
+        val pass = _uiState.value.activeTipPass ?: return@launch
+        perform {
+            val payer = checkNotNull(_uiState.value.address) { "Connect wallet first." }
+            val lamports = GlobalCommerceAndSolanaEngine.solToLamports(pass.tipAmountSol).coerceAtLeast(10_000L)
+            val blockhash = rpcClient.getLatestBlockhash(SolanaRpcClient.DEVNET_URL)
+                ?: throw IllegalStateException("Solana Devnet RPC unreachable.")
+            val txBytes = GlobalCommerceAndSolanaEngine.buildSolTransferTransaction(
+                payerBase58 = payer,
+                recentBlockhashBase58 = blockhash,
+                legs = listOf(GlobalCommerceAndSolanaEngine.SolTransferLeg(pass.publicKeyBase58, lamports)),
+            )
+            val sigBytes = seekerConnect.signAndSendTransactions(host, listOf(txBytes)).single()
+            val sigBase58 = Base58.encodeToString(sigBytes)
+            _uiState.update { it.copy(lastSignature = sigBase58, tipPassFundedSignature = sigBase58) }
+            refreshBalance()
+            "Tip Pass funded on-chain! Tx: $sigBase58"
+        }
+    }
+
+    fun clearTipPass() {
+        _uiState.update { it.copy(activeTipPass = null, tipPassFundedSignature = null) }
     }
 
     fun signSplitPayIntent(host: ComponentActivity, solanaPayUri: String, fiatLabel: String, splitWays: Int) =
@@ -177,15 +297,78 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ------------------------------------------------------------------
-    // OCR Tag Capture + GPS Currency + Split Bill
+    // Language, Currency & 4-Tier Culture Controls
+    // ------------------------------------------------------------------
+    fun setLanguage(language: AppLanguage) {
+        repository.saveLanguage(language)
+        _uiState.update { it.copy(language = language) }
+    }
+
+    fun selectCurrency(currencyCode: String, sourceLabel: String = "Manual Selection", resetAmount: Boolean = false) {
+        val profile = RegionalCultureEngine.profileFor(currencyCode)
+        repository.saveCurrency(profile.code)
+        _uiState.update { st ->
+            st.copy(
+                activeFiat = profile.code,
+                cultureSourceLabel = sourceLabel,
+                activeFiatAmount = if (resetAmount) profile.defaultSampleAmount else st.activeFiatAmount,
+                menuTaxDeltaPercent = 0.0, // Always reset tax adjustment to 0% (Anti-Double-Tax!)
+                tipPercent = profile.defaultTipPercent,
+                customTipFlatFiat = null,
+                roundUpEnabled = false,
+            )
+        }
+    }
+
+    fun refreshGeoCurrency() {
+        val geo = hardware.detectLocalCurrency()
+        val profile = RegionalCultureEngine.profileFor(geo.currency)
+        repository.saveCurrency(profile.code)
+        _uiState.update {
+            it.copy(
+                geoCurrency = geo,
+                cultureSourceLabel = "${geo.source} (${geo.countryCode})",
+                activeFiat = profile.code,
+                menuTaxDeltaPercent = 0.0,
+                tipPercent = profile.defaultTipPercent,
+                customTipFlatFiat = null,
+                roundUpEnabled = false,
+            )
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 60-Second CoinGecko Spot Rate Lock
+    // ------------------------------------------------------------------
+    fun lockCoinGeckoRate60s() {
+        rateLockJob?.cancel()
+        _uiState.update { it.copy(rateLockSecondsLeft = 60) }
+        rateLockJob = viewModelScope.launch {
+            var remaining = 60
+            while (remaining > 0 && isActive) {
+                delay(1_000)
+                remaining--
+                _uiState.update { it.copy(rateLockSecondsLeft = remaining) }
+            }
+            if (isActive) refreshMarket()
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // OCR Tag Capture + 11 Global QR Rails + 12+ Online Marketplaces
     // ------------------------------------------------------------------
     fun onOcrPriceDetected(tag: SolTagEngine.ParsedPriceTag) {
         if (_uiState.value.ocrLocked) return
+        val profile = RegionalCultureEngine.profileFor(tag.currency)
         _uiState.update {
             it.copy(
                 detectedTag = tag,
-                activeFiat = tag.currency,
+                lastGlobalQr = null,
+                activeFiat = profile.code,
                 activeFiatAmount = tag.amount,
+                cultureSourceLabel = "Live OCR (${profile.code})",
+                isNetReceipt = tag.isNetReceipt,
+                menuTaxDeltaPercent = 0.0, // Anti-double-tax always starts at 0%
             )
         }
     }
@@ -194,32 +377,215 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(ocrLocked = !it.ocrLocked) }
     }
 
-    fun applyPresetTag(amount: Double, currency: String, label: String) {
-        _uiState.update {
-            it.copy(
-                detectedTag = SolTagEngine.ParsedPriceTag(amount, currency, label),
-                activeFiat = currency,
-                activeFiatAmount = amount,
-                ocrLocked = true,
-            )
-        }
-    }
-
     fun clearDetectedTag() {
-        _uiState.update { it.copy(detectedTag = null, lastQris = null, ocrLocked = false) }
-    }
-
-    fun onEmvQrisDetected(qris: SolTagEngine.EmvQrisInfo) {
-        val amt = qris.amount ?: if (qris.currency == "IDR") 50_000.0 else 15.0
         _uiState.update {
             it.copy(
-                lastQris = qris,
-                detectedTag = SolTagEngine.ParsedPriceTag(amt, qris.currency, "QRIS: ${qris.merchantName}"),
-                activeFiat = qris.currency,
+                detectedTag = null,
+                lastGlobalQr = null,
+                lastMarketplace = null,
+                ocrLocked = false,
+            )
+        }
+    }
+
+    fun onGlobalPaymentQrDetected(qr: GlobalCommerceAndSolanaEngine.GlobalPaymentQr) {
+        val profile = RegionalCultureEngine.profileFor(qr.currency)
+        val amt = qr.amount ?: profile.defaultSampleAmount
+        _uiState.update {
+            it.copy(
+                lastGlobalQr = qr,
+                lastMarketplace = null,
+                detectedTag = SolTagEngine.ParsedPriceTag(amt, profile.code, "${qr.railName}: ${qr.merchantName}", isNetReceipt = true),
+                activeFiat = profile.code,
                 activeFiatAmount = amt,
+                cultureSourceLabel = "${qr.railName} (${qr.countryCode})",
+                isNetReceipt = true,
+                menuTaxDeltaPercent = 0.0, // Merchant QRs are ALWAYS Net!
+                tipPercent = profile.defaultTipPercent,
+                customTipFlatFiat = null,
+                roundUpEnabled = false,
                 ocrLocked = true,
             )
         }
+    }
+
+    fun handleSharedScreenshotOcr(ocrText: String?) {
+        if (ocrText.isNullOrBlank()) {
+            _uiState.update { it.copy(message = "Could not detect readable price text in that image. Try cropping closer to the price.") }
+            return
+        }
+        val marketCtx = GlobalCommerceAndSolanaEngine.detectMarketplaceFromText(ocrText, _uiState.value.activeFiat)
+        val inferredFiat = marketCtx?.inferredCurrency ?: _uiState.value.activeFiat
+        val priceTag = SolTagEngine.extractPriceTagFromOcrText(ocrText, inferredFiat)
+        if (priceTag != null) {
+            val profile = RegionalCultureEngine.profileFor(priceTag.currency)
+            _uiState.update {
+                it.copy(
+                    detectedTag = priceTag,
+                    lastMarketplace = marketCtx,
+                    lastGlobalQr = null,
+                    activeFiat = profile.code,
+                    activeFiatAmount = priceTag.amount,
+                    cultureSourceLabel = marketCtx?.let { m -> "${m.platformName} (${m.countryCode})" } ?: "Screenshot OCR",
+                    isNetReceipt = priceTag.isNetReceipt || marketCtx != null,
+                    menuTaxDeltaPercent = 0.0,
+                    ocrLocked = true,
+                    activeTab = 0,
+                    message = marketCtx?.let { m -> "${m.platformName} screenshot read: ${SolTagEngine.formatFiat(priceTag.amount, profile.code)}" }
+                        ?: "Screenshot OCR detected ${SolTagEngine.formatFiat(priceTag.amount, profile.code)}",
+                )
+            }
+        } else if (marketCtx != null) {
+            val profile = RegionalCultureEngine.profileFor(marketCtx.inferredCurrency)
+            _uiState.update {
+                it.copy(
+                    lastMarketplace = marketCtx,
+                    activeFiat = profile.code,
+                    cultureSourceLabel = "${marketCtx.platformName} (${marketCtx.countryCode})",
+                    activeTab = 1,
+                    message = "${marketCtx.platformName} detected (${profile.code}) — enter the exact item price below.",
+                )
+            }
+        } else {
+            _uiState.update { it.copy(message = "No price figure detected in screenshot. Try a clearer crop of the price.") }
+        }
+    }
+
+    fun handleSharedText(text: String) {
+        // 1) Check Solana Pay URI first
+        val solPay = SolTagEngine.parseSolanaPayUri(text)
+        if (solPay != null && solPay.amount != null) {
+            handleSolanaDeepLink(text)
+            return
+        }
+        // 2) Check Solana Mint / Solscan / DexScreener link
+        val mint = SolTagEngine.extractSolanaMintFromSharedText(text)
+        if (mint != null) {
+            setAlertMessage("Shared link detected — auditing ${SolTagEngine.shortAddress(mint)}")
+            auditMint(mint, switchToXRayTab = true)
+            return
+        }
+        // 3) Check Global / Local Online Marketplace Link (Amazon, Shopee, Tokopedia, TikTok Shop, Lazada, etc.)
+        val marketCtx = GlobalCommerceAndSolanaEngine.detectMarketplaceFromText(text, _uiState.value.activeFiat)
+        if (marketCtx != null) {
+            val profile = RegionalCultureEngine.profileFor(marketCtx.inferredCurrency)
+            val price = marketCtx.detectedPrice
+            _uiState.update {
+                it.copy(
+                    lastMarketplace = marketCtx,
+                    lastGlobalQr = null,
+                    activeFiat = profile.code,
+                    activeFiatAmount = price ?: it.activeFiatAmount,
+                    detectedTag = price?.let { p ->
+                        SolTagEngine.ParsedPriceTag(p, profile.code, "${marketCtx.platformName}", isNetReceipt = true)
+                    },
+                    cultureSourceLabel = "${marketCtx.platformName} (${marketCtx.countryCode})",
+                    isNetReceipt = true,
+                    menuTaxDeltaPercent = 0.0,
+                    ocrLocked = price != null,
+                    activeTab = if (price != null) 0 else 1,
+                    message = if (price != null) {
+                        "${marketCtx.platformName}: ${SolTagEngine.formatFiat(price, profile.code)} converted via CoinGecko!"
+                    } else {
+                        "${marketCtx.platformName} (${profile.code}) detected — no price text in shared link, enter price or pick screenshot."
+                    },
+                )
+            }
+            return
+        }
+        // 4) Plain text price fallback
+        val tag = SolTagEngine.extractPriceTagFromOcrText(text, _uiState.value.activeFiat)
+        if (tag != null) {
+            onOcrPriceDetected(tag)
+            selectTab(1)
+        }
+    }
+
+    fun handleSolanaDeepLink(uri: String) {
+        val req = SolTagEngine.parseSolanaPayUri(uri) ?: return
+        _uiState.update {
+            it.copy(
+                nfcUri = uri,
+                nfcStatus = "Solana Pay link loaded: ${req.label ?: SolTagEngine.shortAddress(req.recipient)}",
+                activeTab = 1,
+            )
+        }
+        val solPrice = _uiState.value.market?.quote("SOL")?.priceIn(_uiState.value.activeFiat) ?: 0.0
+        if (req.amount != null && req.amount > 0 && solPrice > 0 && req.splToken == null) {
+            _uiState.update { it.copy(activeFiatAmount = req.amount * solPrice) }
+        }
+        req.splToken?.let { auditMint(it, switchToXRayTab = false) }
+    }
+
+    // ------------------------------------------------------------------
+    // Split, Tip & Anti-Double-Tax Controls
+    // ------------------------------------------------------------------
+    fun sendCurrentTagToSplitPay() {
+        val tag = _uiState.value.detectedTag
+        _uiState.update {
+            it.copy(
+                activeFiat = tag?.currency ?: it.activeFiat,
+                activeFiatAmount = tag?.amount ?: it.activeFiatAmount,
+                activeTab = 1,
+            )
+        }
+        lockCoinGeckoRate60s()
+    }
+
+    fun updatePayFiat(currency: String, amount: Double) {
+        _uiState.update { it.copy(activeFiat = currency, activeFiatAmount = amount) }
+    }
+
+    fun setMenuTaxDelta(percent: Double) {
+        _uiState.update {
+            it.copy(
+                menuTaxDeltaPercent = percent,
+                isNetReceipt = percent == 0.0,
+            )
+        }
+    }
+
+    fun setTipPercent(percent: Double) {
+        _uiState.update {
+            it.copy(
+                tipPercent = percent.coerceIn(0.0, 100.0),
+                customTipFlatFiat = null,
+                roundUpEnabled = false,
+            )
+        }
+    }
+
+    fun setCustomTipFlat(flatAmount: Double?) {
+        _uiState.update {
+            it.copy(
+                customTipFlatFiat = flatAmount?.coerceAtLeast(0.0),
+                roundUpEnabled = false,
+                tipPercent = 0.0,
+            )
+        }
+    }
+
+    fun toggleRoundUp() {
+        _uiState.update {
+            val next = !it.roundUpEnabled
+            it.copy(roundUpEnabled = next, customTipFlatFiat = null, tipPercent = if (next) 0.0 else it.tipPercent)
+        }
+    }
+
+    fun toggleDirectTipToServer(enabled: Boolean) {
+        _uiState.update { it.copy(directTipToServer = enabled) }
+    }
+
+    fun updateServerWalletInput(address: String) {
+        _uiState.update { it.copy(serverWalletInput = address.trim()) }
+    }
+
+    fun updateSplitWays(ways: Int) {
+        _uiState.update { it.copy(splitWays = ways.coerceIn(1, 12)) }
+    }
+
+    fun selectTab(index: Int) {
+        _uiState.update { it.copy(activeTab = index.coerceIn(0, 3)) }
     }
 
     fun onHardwareNfcScanned(report: NfcScanReport) {
@@ -238,34 +604,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         report.solanaPayUri?.let { uri ->
             SolTagEngine.parseSolanaPayUri(uri)?.splToken?.let { auditMint(it, switchToXRayTab = true) }
         }
-    }
-
-    fun sendCurrentTagToSplitPay() {
-        val tag = _uiState.value.detectedTag
-        _uiState.update {
-            it.copy(
-                activeFiat = tag?.currency ?: it.activeFiat,
-                activeFiatAmount = tag?.amount ?: it.activeFiatAmount,
-                activeTab = 1,
-            )
-        }
-    }
-
-    fun updatePayFiat(currency: String, amount: Double) {
-        _uiState.update { it.copy(activeFiat = currency, activeFiatAmount = amount) }
-    }
-
-    fun updateSplitWays(ways: Int) {
-        _uiState.update { it.copy(splitWays = ways.coerceIn(1, 8)) }
-    }
-
-    fun refreshGeoCurrency() {
-        val geo = hardware.detectLocalCurrency()
-        _uiState.update { it.copy(geoCurrency = geo, activeFiat = geo.currency) }
-    }
-
-    fun selectTab(index: Int) {
-        _uiState.update { it.copy(activeTab = index.coerceIn(0, 3)) }
     }
 
     // ------------------------------------------------------------------
@@ -314,17 +652,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val auth = MintAuthorityInfo(mintAuthorityActive = true, freezeAuthorityActive = true, decimals = 6, isToken2022 = false)
         val audit = TokenAuditResult(
             mint = mint,
-            name = "Thin Rug Trap (Demo)",
-            symbol = "RUG",
+            name = "Thin Liquidity Risk Sample",
+            symbol = "RISK",
             priceUsd = 0.00042,
             liquidityUsd = 3_200.0,
             volume24h = 98_000.0,
             priceChange24h = -62.0,
-            topPools = listOf(TopPool("RUG / SOL", "Raydium", 3_200.0, 98_000.0, -62.0, "")),
+            topPools = listOf(TopPool("RISK / SOL", "Raydium", 3_200.0, 98_000.0, -62.0, "")),
             sparkline24h = listOf(0.0012, 0.0013, 0.0011, 0.0010, 0.0009, 0.0007, 0.00055, 0.00048, 0.00042),
             authorities = auth,
             isLive = false,
-            label = "DEMO",
+            label = "SIMULATED RISK",
         )
         val score = SolTagEngine.scoreToken(
             liquidityUsd = audit.liquidityUsd,
@@ -342,7 +680,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ------------------------------------------------------------------
-    // Solana RPC + NFC + Share Sheet + Settings
+    // Solana RPC + NFC + Settings
     // ------------------------------------------------------------------
     fun refreshBalance() = viewModelScope.launch {
         val addr = _uiState.value.address ?: return@launch
@@ -401,20 +739,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(alertMessage = msg) }
     }
 
-    fun handleSharedText(text: String) {
-        val mint = SolTagEngine.extractSolanaMintFromSharedText(text)
-        if (mint != null) {
-            setAlertMessage("Shared link detected — auditing ${SolTagEngine.shortAddress(mint)}")
-            auditMint(mint, switchToXRayTab = true)
-            return
-        }
-        val tag = SolTagEngine.extractPriceTagFromOcrText(text, _uiState.value.activeFiat)
-        if (tag != null) {
-            applyPresetTag(tag.amount, tag.currency, tag.rawMatch)
-            selectTab(1)
-        }
-    }
-
     fun saveSettings(baseUrl: String, apiKey: String) {
         repository.saveSettings(baseUrl, apiKey)
         _uiState.update { it.copy(message = "Settings saved locally on device only.") }
@@ -427,6 +751,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         stopLiveRefresh()
+        rateLockJob?.cancel()
         super.onCleared()
     }
 }

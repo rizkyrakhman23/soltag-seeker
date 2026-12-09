@@ -2,6 +2,8 @@ package com.soltag_seeker.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.soltag_seeker.domain.AppLanguage
+import com.soltag_seeker.domain.RegionalCultureEngine
 import com.soltag_seeker.domain.SolTagEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -24,11 +26,17 @@ data class MultiFiatQuote(
 
 data class MarketSnapshot(
     val quotes: List<MultiFiatQuote>,
+    val usdToFiat: Map<String, Double>,
+    val usdPerXauOz: Double?, // Live Gold (XAU) USD per troy ounce from CoinGecko
+    val updatedAtEpochMs: Long,
     val isLive: Boolean,
     val label: String,
 ) {
     fun pricesInFiat(fiat: String): Map<String, Double> =
         quotes.associate { it.symbol to it.priceIn(fiat) }
+
+    fun fiatPerUsd(fiat: String): Double =
+        usdToFiat[fiat.uppercase(Locale.US)] ?: RegionalCultureEngine.profileFor(fiat).fallbackPerUsd
 
     fun quote(symbol: String): MultiFiatQuote? =
         quotes.firstOrNull { it.symbol.equals(symbol, ignoreCase = true) }
@@ -76,7 +84,7 @@ data class TrendingResult(
 )
 
 /**
- * Live CoinGecko Multi-Fiat + GeckoTerminal Solana Onchain & OHLCV Repository.
+ * Live CoinGecko Multi-Fiat (26 Verified Currencies + Gold XAU) + GeckoTerminal Solana Repository.
  *
  * ZERO API keys bundled in APK or git. Works out-of-the-box via public CoinGecko &
  * GeckoTerminal endpoints; optionally accepts a judge's BYO proxy URL or Analyst key
@@ -96,6 +104,16 @@ class CoinGeckoRepository(context: Context) {
     fun customBaseUrl(): String? = prefs.getString("proxy_base_url", null)?.trim()?.takeIf { it.isNotEmpty() }
     fun apiKey(): String? = prefs.getString("cg_api_key", null)?.trim()?.takeIf { it.isNotEmpty() }
 
+    fun savedLanguage(): AppLanguage = AppLanguage.fromCode(prefs.getString("app_language", "en"))
+    fun saveLanguage(language: AppLanguage) {
+        prefs.edit().putString("app_language", language.code).apply()
+    }
+
+    fun savedCurrency(): String? = prefs.getString("active_currency", null)?.trim()?.takeIf { it.isNotEmpty() }
+    fun saveCurrency(currency: String) {
+        prefs.edit().putString("active_currency", currency.uppercase(Locale.US)).apply()
+    }
+
     fun saveSettings(baseUrl: String, apiKey: String) {
         prefs.edit()
             .putString("proxy_base_url", baseUrl.trim())
@@ -104,13 +122,14 @@ class CoinGeckoRepository(context: Context) {
     }
 
     // ------------------------------------------------------------------
-    // 1) Multi-fiat Crypto + Tokenized Stocks (xStocks) Live Snapshot
+    // 1) Multi-Fiat (26 Currencies + Gold XAU) + Tokenized Stocks (xStocks) Live Snapshot
     // ------------------------------------------------------------------
     suspend fun getMarketSnapshot(): MarketSnapshot = withContext(Dispatchers.IO) {
         val base = customBaseUrl()?.trimEnd('/')
             ?: if (apiKey() != null) "https://pro-api.coingecko.com/api/v3" else "https://api.coingecko.com/api/v3"
+        val vsParam = ALL_VS_CURRENCIES.joinToString(",")
         val url = "$base/simple/price?ids=solana,usd-coin,jupiter-exchange-solana,bonk,dogwifcoin" +
-            "&vs_currencies=usd,idr,sgd,jpy,eur,gbp&include_24hr_change=true"
+            "&vs_currencies=$vsParam&include_24hr_change=true"
         try {
             val body = get(url) ?: return@withContext cachedSnapshot()
             val json = JSONObject(body)
@@ -122,20 +141,30 @@ class CoinGeckoRepository(context: Context) {
                 Triple("dogwifcoin", "WIF", "dogwifhat"),
             )
             val quotes = mutableListOf<MultiFiatQuote>()
-            var usdToFiat = mapOf("USD" to 1.0, "IDR" to 16_250.0, "SGD" to 1.34, "JPY" to 154.0, "EUR" to 0.92, "GBP" to 0.79)
+            val usdToFiat = RegionalCultureEngine.ALL_CURRENCIES.associate { it.code to it.fallbackPerUsd }.toMutableMap()
+            var usdPerXauOz: Double? = null
 
             for ((id, symbol, name) in defs) {
                 val obj = json.optJSONObject(id) ?: continue
-                val map = mapOf(
-                    "USD" to obj.optDouble("usd", 0.0),
-                    "IDR" to obj.optDouble("idr", 0.0),
-                    "SGD" to obj.optDouble("sgd", 0.0),
-                    "JPY" to obj.optDouble("jpy", 0.0),
-                    "EUR" to obj.optDouble("eur", 0.0),
-                    "GBP" to obj.optDouble("gbp", 0.0),
-                )
-                if (symbol == "USDC" && (map["USD"] ?: 0.0) > 0) {
-                    usdToFiat = map.mapValues { (_, v) -> if (v > 0) v / (map["USD"] ?: 1.0) else 1.0 }
+                val map = mutableMapOf<String, Double>()
+                for (profile in RegionalCultureEngine.ALL_CURRENCIES) {
+                    val v = obj.optDouble(profile.code.lowercase(Locale.US), 0.0)
+                    if (v > 0.0) map[profile.code] = v
+                }
+                if (symbol == "USDC") {
+                    val usdcUsd = map["USD"] ?: 1.0
+                    if (usdcUsd > 0) {
+                        map.forEach { (code, v) ->
+                            if (v > 0) usdToFiat[code] = v / usdcUsd
+                        }
+                    }
+                }
+                if (symbol == "SOL") {
+                    val solUsd = map["USD"] ?: 0.0
+                    val solXau = obj.optDouble("xau", 0.0)
+                    if (solUsd > 0 && solXau > 0) {
+                        usdPerXauOz = solUsd / solXau
+                    }
                 }
                 quotes += MultiFiatQuote(
                     symbol = symbol,
@@ -153,7 +182,14 @@ class CoinGeckoRepository(context: Context) {
 
             // Persist latest prices for the native Android Home-Screen Widget
             persistWidgetPrices(quotes)
-            MarketSnapshot(quotes, isLive = true, label = LIVE_LABEL)
+            MarketSnapshot(
+                quotes = quotes,
+                usdToFiat = usdToFiat,
+                usdPerXauOz = usdPerXauOz,
+                updatedAtEpochMs = System.currentTimeMillis(),
+                isLive = true,
+                label = LIVE_LABEL,
+            )
         } catch (_: Exception) {
             cachedSnapshot()
         }
@@ -283,7 +319,6 @@ class CoinGeckoRepository(context: Context) {
                 val close = candle.optDouble(4, Double.NaN)
                 if (!close.isNaN() && close > 0) closes += close
             }
-            // GeckoTerminal returns newest-first; reverse so chart draws left-to-right chronologically.
             closes.reversed()
         } catch (_: Exception) {
             emptyList()
@@ -351,8 +386,11 @@ class CoinGeckoRepository(context: Context) {
         const val LIVE_LABEL = "● LIVE CoinGecko API"
         const val CACHED_LABEL = "CACHED REF"
 
+        val ALL_VS_CURRENCIES: List<String> =
+            RegionalCultureEngine.ALL_CURRENCIES.map { it.code.lowercase(Locale.US) } + "xau"
+
         fun cachedSnapshot(): MarketSnapshot {
-            val fx = mapOf("USD" to 1.0, "IDR" to 16_250.0, "SGD" to 1.34, "JPY" to 154.0, "EUR" to 0.92, "GBP" to 0.79)
+            val fx = RegionalCultureEngine.ALL_CURRENCIES.associate { it.code to it.fallbackPerUsd }
             fun make(sym: String, name: String, usd: Double, chg: Double, stock: Boolean) = MultiFiatQuote(
                 symbol = sym,
                 name = name,
@@ -370,6 +408,9 @@ class CoinGeckoRepository(context: Context) {
                     make("NVDAx", "NVIDIA xStock", 138.50, 1.4, true),
                     make("TSLAx", "Tesla xStock", 358.90, 2.1, true),
                 ),
+                usdToFiat = fx,
+                usdPerXauOz = 2_750.0,
+                updatedAtEpochMs = System.currentTimeMillis(),
                 isLive = false,
                 label = CACHED_LABEL,
             )

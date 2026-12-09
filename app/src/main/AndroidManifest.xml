@@ -41,11 +41,26 @@
                 <data android:scheme="solana" />
             </intent-filter>
 
-            <!-- Android Share Sheet: Share any Solana mint / Solscan / DexScreener URL from X, Telegram, WhatsApp -->
+            <!-- Solana Pay Deep Link from Shopify, Chrome, WhatsApp, Telegram -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="solana" />
+            </intent-filter>
+
+            <!-- Android Share Sheet: Share Solana mints OR Marketplace product links (Amazon, Shopee, Tokopedia, etc.) -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <!-- Android Share Sheet: Share ANY Marketplace / Receipt Screenshot for On-Device ML Kit OCR -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
 

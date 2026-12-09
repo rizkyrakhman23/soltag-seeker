@@ -52,6 +52,21 @@ class SolanaRpcClient {
         }
     }
 
+    /** Fetches a live Solana recent blockhash for building real on-chain atomic transactions. */
+    suspend fun getLatestBlockhash(rpcUrl: String = DEVNET_URL): String? = withContext(Dispatchers.IO) {
+        try {
+            val params = JSONArray().put(JSONObject().put("commitment", "confirmed"))
+            val body = rpc(rpcUrl, "getLatestBlockhash", params) ?: return@withContext null
+            JSONObject(body)
+                .optJSONObject("result")
+                ?.optJSONObject("value")
+                ?.optString("blockhash", "")
+                ?.takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     /**
      * Reads the live Solana Mainnet SPL-Token / Token-2022 Mint account directly
      * to check whether Mint Authority or Freeze Authority is still active.

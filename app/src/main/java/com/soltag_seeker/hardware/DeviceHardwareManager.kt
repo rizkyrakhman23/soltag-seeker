@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.location.Geocoder
 import android.location.LocationManager
+import android.net.Uri
 import android.nfc.NdefMessage
 import android.nfc.NdefRecord
 import android.nfc.NfcAdapter
@@ -19,7 +20,11 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatWriter
@@ -53,7 +58,11 @@ data class GeoCurrencyResult(
 class DeviceHardwareManager(private val context: Context) {
 
     // ------------------------------------------------------------------
-    // GPS / Locale Auto-Currency Detection
+    // 4-Tier Traveler Region Auto-Detection:
+    // 1) GPS / Network Location Geocoder
+    // 2) Cellular Roaming Tower Country (networkCountryIso — works offline!)
+    // 3) SIM Card Country (simCountryIso)
+    // 4) Device Locale fallback
     // ------------------------------------------------------------------
     fun detectLocalCurrency(): GeoCurrencyResult {
         try {
@@ -79,14 +88,59 @@ class DeviceHardwareManager(private val context: Context) {
                 }
             }
         } catch (_: Exception) {
-            // Fall through cleanly to SIM / Device Locale
         }
-        val localeCountry = Locale.getDefault().country.ifBlank { "ID" }.uppercase(Locale.US)
+
+        // Tier 2 & 3: Cellular Tower (roaming-aware!) -> SIM Country
+        try {
+            val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+            val netIso = tm?.networkCountryIso?.trim()?.uppercase(Locale.US)
+            if (!netIso.isNullOrBlank() && netIso.length == 2) {
+                return GeoCurrencyResult(
+                    currency = SolTagEngine.currencyForCountryCode(netIso),
+                    countryCode = netIso,
+                    source = "Cellular Tower",
+                )
+            }
+            val simIso = tm?.simCountryIso?.trim()?.uppercase(Locale.US)
+            if (!simIso.isNullOrBlank() && simIso.length == 2) {
+                return GeoCurrencyResult(
+                    currency = SolTagEngine.currencyForCountryCode(simIso),
+                    countryCode = simIso,
+                    source = "SIM Network",
+                )
+            }
+        } catch (_: Exception) {
+        }
+
+        val localeCountry = Locale.getDefault().country.ifBlank { "US" }.uppercase(Locale.US)
         return GeoCurrencyResult(
             currency = SolTagEngine.currencyForCountryCode(localeCountry),
             countryCode = localeCountry,
             source = "Device Locale",
         )
+    }
+
+    /**
+     * Real on-device ML Kit OCR for screenshots shared from Shopee, Tokopedia, Amazon,
+     * TikTok Shop, App Store, Google Play, or picked from the user's gallery.
+     */
+    fun scanImageUriWithOcr(uri: Uri, onResult: (String?) -> Unit) {
+        try {
+            val image = InputImage.fromFilePath(context, uri)
+            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            recognizer.process(image)
+                .addOnSuccessListener { visionText ->
+                    onResult(visionText.text?.takeIf { it.isNotBlank() })
+                }
+                .addOnFailureListener {
+                    onResult(null)
+                }
+                .addOnCompleteListener {
+                    try { recognizer.close() } catch (_: Exception) { }
+                }
+        } catch (_: Exception) {
+            onResult(null)
+        }
     }
 
     // ------------------------------------------------------------------
