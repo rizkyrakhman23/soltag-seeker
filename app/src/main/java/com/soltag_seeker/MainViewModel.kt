@@ -932,6 +932,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             authorities = auth,
             isLive = false,
             label = "SIMULATED RISK",
+            gtScore = 18.4,
+            holderCount = 42,
+            top10HolderPct = 91.4,
+            isHoneypot = true,
+            gtVerified = false,
         )
         val score = SolTagEngine.scoreToken(
             liquidityUsd = audit.liquidityUsd,

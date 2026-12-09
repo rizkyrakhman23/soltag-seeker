@@ -358,6 +358,36 @@ class SolTagEngineTest {
         assertTrue(AppThemeMode.AUTO.resolveDark(3))
     }
 
+    // ------------------------------------------------------------------
+    // 11) CoinGecko Analyst Pro Proxy & On-Chain Security Info Parser
+    // ------------------------------------------------------------------
+    @Test
+    fun analystTokenInfo_parsesGtScoreHoldersTop10AndHoneypotCleanly() {
+        assertTrue(com.soltag_seeker.data.CoinGeckoRepository.DEFAULT_PROXY_URL.startsWith("https://"))
+        val sampleJson = """
+            {
+              "data": {
+                "attributes": {
+                  "gt_score": 89.61,
+                  "gt_verified": true,
+                  "is_honeypot": false,
+                  "holders": {
+                    "count": 824797,
+                    "distribution_percentage": { "top_10": "64.6967" }
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+        val parsed = com.soltag_seeker.data.CoinGeckoRepository.parseAnalystTokenInfoJson(sampleJson)
+        assertNotNull(parsed)
+        assertEquals(89.61, parsed!!.gtScore!!, 0.01)
+        assertEquals(824_797L, parsed.holderCount)
+        assertEquals(64.6967, parsed.top10HolderPct!!, 0.01)
+        assertEquals(false, parsed.isHoneypot)
+        assertTrue(parsed.gtVerified)
+    }
+
     private fun hexToBytes(hex: String): ByteArray =
         ByteArray(hex.length / 2) { i -> hex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
 }

@@ -310,6 +310,71 @@ fun XRayRadarScreen(
                 }
                 Spacer(Modifier.height(10.dp))
 
+                // ---- Exclusive CoinGecko Analyst Pro On-Chain Telemetry ----
+                val hasAnalystTelemetry = audit.gtScore != null || audit.holderCount != null ||
+                    audit.top10HolderPct != null || audit.isHoneypot != null || audit.gtVerified
+                if (hasAnalystTelemetry) {
+                    GlassCard(padding = 14.dp) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "CoinGecko Analyst Security",
+                                color = c.textPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (audit.gtVerified) c.accent.copy(alpha = 0.14f) else c.elevated,
+                                border = BorderStroke(0.5.dp, if (audit.gtVerified) c.accent.copy(alpha = 0.4f) else c.border),
+                            ) {
+                                Text(
+                                    if (audit.gtVerified) "✓ Verified" else "Analyst Pro",
+                                    color = if (audit.gtVerified) c.accent else c.textSecondary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        audit.gtScore?.let { gt ->
+                            val gtColor = when {
+                                gt >= 75.0 -> c.accent
+                                gt >= 45.0 -> c.amber
+                                else -> c.crimson
+                            }
+                            RowLabelValue("GT Trust Score", "${"%.1f".format(Locale.US, gt)} / 100", valueColor = gtColor)
+                            Spacer(Modifier.height(5.dp))
+                        }
+                        audit.holderCount?.let { count ->
+                            val formattedCount = String.format(Locale.US, "%,d", count)
+                            RowLabelValue("Total Holders", formattedCount, valueColor = c.textPrimary)
+                            Spacer(Modifier.height(5.dp))
+                        }
+                        audit.top10HolderPct?.let { pct ->
+                            val pctColor = when {
+                                pct >= 80.0 -> c.crimson
+                                pct >= 55.0 -> c.amber
+                                else -> c.accent
+                            }
+                            RowLabelValue("Top-10 Concentration", "${"%.1f".format(Locale.US, pct)}%", valueColor = pctColor)
+                            Spacer(Modifier.height(5.dp))
+                        }
+                        audit.isHoneypot?.let { hp ->
+                            RowLabelValue(
+                                "Honeypot Signal",
+                                if (hp) "FLAGGED (Danger)" else "Clear (No Honeypot)",
+                                valueColor = if (hp) c.crimson else c.accent,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
+
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     KpiPill("Liquidity", SolTagEngine.formatUsd(audit.liquidityUsd), modifier = Modifier.weight(1f))
                     KpiPill("24h Vol", SolTagEngine.formatUsd(audit.volume24h), modifier = Modifier.weight(1f))

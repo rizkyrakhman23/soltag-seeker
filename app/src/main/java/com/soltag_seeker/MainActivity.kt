@@ -456,7 +456,11 @@ class MainActivity : ComponentActivity() {
                                     Column {
                                         Text("Developer API (Optional)", color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                         Text(
-                                            if (viewModel.apiKeySet()) "Custom CoinGecko key saved locally" else "Using public CoinGecko Spot API",
+                                            when {
+                                                viewModel.apiKeySet() -> "Custom CoinGecko key saved locally"
+                                                viewModel.customBaseUrl() != null -> "Custom server-side proxy active"
+                                                else -> "Zero-key CoinGecko Analyst Proxy active"
+                                            },
                                             color = c.textMuted,
                                             fontSize = 11.sp,
                                         )

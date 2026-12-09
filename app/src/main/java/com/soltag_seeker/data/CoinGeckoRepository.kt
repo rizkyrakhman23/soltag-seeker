@@ -65,6 +65,19 @@ data class TokenAuditResult(
     val authorities: MintAuthorityInfo?,
     val isLive: Boolean,
     val label: String,
+    val gtScore: Double? = null,
+    val holderCount: Long? = null,
+    val top10HolderPct: Double? = null,
+    val isHoneypot: Boolean? = null,
+    val gtVerified: Boolean = false,
+)
+
+data class AnalystTokenSecurityInfo(
+    val gtScore: Double?,
+    val holderCount: Long?,
+    val top10HolderPct: Double?,
+    val isHoneypot: Boolean?,
+    val gtVerified: Boolean,
 )
 
 data class TrendingPool(
@@ -132,17 +145,34 @@ class CoinGeckoRepository(context: Context) {
             .apply()
     }
 
+    fun activeProxyBaseUrl(): String? {
+        val custom = customBaseUrl()?.trimEnd('/')
+        if (custom != null) return custom
+        if (apiKey() != null) return null // user chose direct BYO CoinGecko key
+        return DEFAULT_PROXY_URL
+    }
+
+    private fun getWithFallback(primaryUrl: String, fallbackUrl: String? = null): String? {
+        return get(primaryUrl) ?: fallbackUrl?.let { get(it) }
+    }
+
     // ------------------------------------------------------------------
     // 1) Multi-Fiat (26 Currencies + Gold XAU) + Tokenized Stocks (xStocks) Live Snapshot
     // ------------------------------------------------------------------
     suspend fun getMarketSnapshot(): MarketSnapshot = withContext(Dispatchers.IO) {
-        val base = customBaseUrl()?.trimEnd('/')
-            ?: if (apiKey() != null) "https://pro-api.coingecko.com/api/v3" else "https://api.coingecko.com/api/v3"
+        val proxyBase = activeProxyBaseUrl()
         val vsParam = ALL_VS_CURRENCIES.joinToString(",")
-        val url = "$base/simple/price?ids=solana,usd-coin,jupiter-exchange-solana,bonk,dogwifcoin" +
+        val query = "ids=solana,usd-coin,jupiter-exchange-solana,bonk,dogwifcoin" +
             "&vs_currencies=$vsParam&include_24hr_change=true"
+        val primaryUrl = when {
+            proxyBase != null -> "$proxyBase/simple/price?$query"
+            apiKey() != null -> "https://pro-api.coingecko.com/api/v3/simple/price?$query"
+            else -> "https://api.coingecko.com/api/v3/simple/price?$query"
+        }
+        val fallbackUrl = "https://api.coingecko.com/api/v3/simple/price?$query"
         try {
-            val body = get(url) ?: return@withContext cachedSnapshot()
+            val body = getWithFallback(primaryUrl, if (primaryUrl != fallbackUrl) fallbackUrl else null)
+                ?: return@withContext cachedSnapshot()
             val json = JSONObject(body)
             val defs = listOf(
                 Triple("solana", "SOL", "Solana"),
@@ -207,12 +237,16 @@ class CoinGeckoRepository(context: Context) {
     }
 
     private fun fetchOnchainXStockQuotes(usdToFiat: Map<String, Double>): List<MultiFiatQuote> {
-        val url = "https://api.geckoterminal.com/api/v2/simple/networks/solana/token_price/" +
-            "${SolTagEngine.NVDAX_MINT},${SolTagEngine.TSLAX_MINT}"
+        val path = "/simple/networks/solana/token_price/${SolTagEngine.NVDAX_MINT},${SolTagEngine.TSLAX_MINT}"
+        val proxyBase = activeProxyBaseUrl()
+        val primaryUrl = if (proxyBase != null) "$proxyBase/onchain$path"
+            else if (apiKey() != null) "https://pro-api.coingecko.com/api/v3/onchain$path"
+            else "https://api.geckoterminal.com/api/v2$path"
+        val fallbackUrl = "https://api.geckoterminal.com/api/v2$path"
         val fallbackUsd = mapOf(SolTagEngine.NVDAX_MINT to 138.50, SolTagEngine.TSLAX_MINT to 358.90)
         val parsed = mutableMapOf<String, Double>()
         try {
-            val body = get(url)
+            val body = getWithFallback(primaryUrl, if (primaryUrl != fallbackUrl) fallbackUrl else null)
             if (body != null) {
                 val pricesObj = JSONObject(body)
                     .optJSONObject("data")
@@ -259,13 +293,19 @@ class CoinGeckoRepository(context: Context) {
     }
 
     // ------------------------------------------------------------------
-    // 2) Token Audit + Live 24h Hourly OHLCV Sparkline
+    // 2) Token Audit + Exclusive Analyst Pro Security/Holders + Live 24h OHLCV Sparkline
     // ------------------------------------------------------------------
     suspend fun getTokenAudit(mint: String, rpcClient: SolanaRpcClient): TokenAuditResult = withContext(Dispatchers.IO) {
         val authorities = rpcClient.getMintAuthorities(mint)
-        val url = "https://api.geckoterminal.com/api/v2/networks/solana/tokens/$mint?include=top_pools"
+        val path = "/networks/solana/tokens/$mint?include=top_pools"
+        val proxyBase = activeProxyBaseUrl()
+        val primaryUrl = if (proxyBase != null) "$proxyBase/onchain$path"
+            else if (apiKey() != null) "https://pro-api.coingecko.com/api/v3/onchain$path"
+            else "https://api.geckoterminal.com/api/v2$path"
+        val fallbackUrl = "https://api.geckoterminal.com/api/v2$path"
         try {
-            val body = get(url) ?: return@withContext cachedAudit(mint, authorities)
+            val body = getWithFallback(primaryUrl, if (primaryUrl != fallbackUrl) fallbackUrl else null)
+                ?: return@withContext cachedAudit(mint, authorities)
             val root = JSONObject(body)
             val data = root.optJSONObject("data") ?: return@withContext cachedAudit(mint, authorities)
             val attrs = data.optJSONObject("attributes") ?: JSONObject()
@@ -297,6 +337,7 @@ class CoinGeckoRepository(context: Context) {
             } else {
                 emptyList()
             }
+            val analystInfo = fetchAnalystTokenInfo(mint)
             TokenAuditResult(
                 mint = mint,
                 name = name,
@@ -310,16 +351,47 @@ class CoinGeckoRepository(context: Context) {
                 authorities = authorities,
                 isLive = true,
                 label = LIVE_LABEL,
+                gtScore = analystInfo?.gtScore,
+                holderCount = analystInfo?.holderCount,
+                top10HolderPct = analystInfo?.top10HolderPct,
+                isHoneypot = analystInfo?.isHoneypot,
+                gtVerified = analystInfo?.gtVerified ?: false,
             )
         } catch (_: Exception) {
             cachedAudit(mint, authorities)
         }
     }
 
-    private fun fetchPoolSparkline24h(poolAddress: String): List<Double> {
-        val url = "https://api.geckoterminal.com/api/v2/networks/solana/pools/$poolAddress/ohlcv/hour?aggregate=1&limit=24"
+    /**
+     * Fetches exclusive CoinGecko Analyst Pro Onchain Token Security & Holder Distribution
+     * via the server-side Cloudflare Worker proxy (/onchain/networks/solana/tokens/{mint}/info).
+     */
+    private fun fetchAnalystTokenInfo(mint: String): AnalystTokenSecurityInfo? {
+        val path = "/networks/solana/tokens/$mint/info"
+        val proxyBase = activeProxyBaseUrl()
+        val url = when {
+            proxyBase != null -> "$proxyBase/onchain$path"
+            apiKey() != null -> "https://pro-api.coingecko.com/api/v3/onchain$path"
+            else -> return null
+        }
         return try {
-            val body = get(url) ?: return emptyList()
+            val body = get(url) ?: return null
+            parseAnalystTokenInfoJson(body)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun fetchPoolSparkline24h(poolAddress: String): List<Double> {
+        val path = "/networks/solana/pools/$poolAddress/ohlcv/hour?aggregate=1&limit=24"
+        val proxyBase = activeProxyBaseUrl()
+        val primaryUrl = if (proxyBase != null) "$proxyBase/onchain$path"
+            else if (apiKey() != null) "https://pro-api.coingecko.com/api/v3/onchain$path"
+            else "https://api.geckoterminal.com/api/v2$path"
+        val fallbackUrl = "https://api.geckoterminal.com/api/v2$path"
+        return try {
+            val body = getWithFallback(primaryUrl, if (primaryUrl != fallbackUrl) fallbackUrl else null)
+                ?: return emptyList()
             val list = JSONObject(body)
                 .optJSONObject("data")
                 ?.optJSONObject("attributes")
@@ -340,9 +412,15 @@ class CoinGeckoRepository(context: Context) {
     // 3) Trending Long-Tail Pools
     // ------------------------------------------------------------------
     suspend fun getTrendingPools(): TrendingResult = withContext(Dispatchers.IO) {
-        val url = "https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=1"
+        val path = "/networks/solana/trending_pools?page=1"
+        val proxyBase = activeProxyBaseUrl()
+        val primaryUrl = if (proxyBase != null) "$proxyBase/onchain$path"
+            else if (apiKey() != null) "https://pro-api.coingecko.com/api/v3/onchain$path"
+            else "https://api.geckoterminal.com/api/v2$path"
+        val fallbackUrl = "https://api.geckoterminal.com/api/v2$path"
         try {
-            val body = get(url) ?: return@withContext TrendingResult(cachedTrending(), false, CACHED_LABEL)
+            val body = getWithFallback(primaryUrl, if (primaryUrl != fallbackUrl) fallbackUrl else null)
+                ?: return@withContext TrendingResult(cachedTrending(), false, CACHED_LABEL)
             val arr = JSONObject(body).optJSONArray("data") ?: JSONArray()
             val pools = mutableListOf<TrendingPool>()
             for (i in 0 until arr.length()) {
@@ -394,8 +472,43 @@ class CoinGeckoRepository(context: Context) {
     }
 
     companion object {
+        /**
+         * Public server-side Cloudflare Worker proxy (holds CoinGecko Analyst key ONLY as an
+         * encrypted Cloudflare Secret; ZERO API keys are ever shipped in this APK or git repo).
+         */
+        const val DEFAULT_PROXY_URL = "https://soltag-proxy.indo-otoai.workers.dev"
         const val LIVE_LABEL = "● LIVE CoinGecko API"
         const val CACHED_LABEL = "CACHED REF"
+
+        fun parseAnalystTokenInfoJson(body: String): AnalystTokenSecurityInfo? {
+            return try {
+                val attrs = JSONObject(body)
+                    .optJSONObject("data")
+                    ?.optJSONObject("attributes") ?: return null
+                val gtScore = if (attrs.has("gt_score") && !attrs.isNull("gt_score")) {
+                    attrs.optDouble("gt_score", Double.NaN).takeIf { !it.isNaN() }
+                } else null
+                val holdersObj = attrs.optJSONObject("holders")
+                val holderCount = holdersObj?.let {
+                    if (it.has("count") && !it.isNull("count")) it.optLong("count", -1L).takeIf { n -> n >= 0 } else null
+                }
+                val top10Str = holdersObj?.optJSONObject("distribution_percentage")?.optString("top_10", "")
+                val top10Pct = top10Str?.toDoubleOrNull()
+                val isHoneypot = if (attrs.has("is_honeypot") && !attrs.isNull("is_honeypot")) {
+                    attrs.optBoolean("is_honeypot")
+                } else null
+                val gtVerified = attrs.optBoolean("gt_verified", false)
+                AnalystTokenSecurityInfo(
+                    gtScore = gtScore,
+                    holderCount = holderCount,
+                    top10HolderPct = top10Pct,
+                    isHoneypot = isHoneypot,
+                    gtVerified = gtVerified,
+                )
+            } catch (_: Exception) {
+                null
+            }
+        }
 
         val ALL_VS_CURRENCIES: List<String> =
             RegionalCultureEngine.ALL_CURRENCIES.map { it.code.lowercase(Locale.US) } + "xau"
