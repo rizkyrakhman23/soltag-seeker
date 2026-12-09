@@ -122,35 +122,44 @@ class SolTagEngineTest {
     // ------------------------------------------------------------------
     @Test
     fun globalQr_parsesQrisPixPayNowPromptPayUpiSepaAndSolanaPay() {
+        fun tlv(tag: String, value: String): String =
+            tag + "%02d".format(java.util.Locale.US, value.length) + value
+
         // 1. Indonesia QRIS
-        val qris = GlobalCommerceAndSolanaEngine.parseGlobalPaymentQr(
-            "00020101021226200010ID.CO.QRIS53033605405450005802ID5913KOPI KENANGAN6007JAKARTA6304ABCD",
-        )
+        val qrisRaw = tlv("00", "01") + tlv("01", "12") + tlv("26", tlv("00", "ID.CO.QRIS")) +
+            tlv("53", "360") + tlv("54", "45000") + tlv("58", "ID") +
+            tlv("59", "KOPI KENANGAN") + tlv("60", "JAKARTA") + tlv("63", "ABCD")
+        val qris = GlobalCommerceAndSolanaEngine.parseGlobalPaymentQr(qrisRaw)
         assertNotNull(qris)
         assertEquals("QRIS (Indonesia)", qris!!.railName)
         assertEquals("IDR", qris.currency)
         assertEquals(45_000.0, qris.amount!!, 0.01)
 
         // 2. Brazil Pix (EMVCo with br.gov.bcb.pix)
-        val pix = GlobalCommerceAndSolanaEngine.parseGlobalPaymentQr(
-            "00020126220014br.gov.bcb.pix5303986540585.505802BR5911CAFE BRASIL6009SAO PAULO63041234",
-        )
+        val pixRaw = tlv("00", "01") + tlv("26", tlv("00", "br.gov.bcb.pix")) +
+            tlv("53", "986") + tlv("54", "85.50") + tlv("58", "BR") +
+            tlv("59", "CAFE BRASIL") + tlv("60", "SAO PAULO") + tlv("63", "1234")
+        val pix = GlobalCommerceAndSolanaEngine.parseGlobalPaymentQr(pixRaw)
         assertNotNull(pix)
         assertEquals("Pix (Brazil)", pix!!.railName)
         assertEquals("BRL", pix.currency)
         assertEquals(85.50, pix.amount!!, 0.01)
 
         // 3. Singapore PayNow / SGQR
-        val sgqr = GlobalCommerceAndSolanaEngine.parseGlobalPaymentQr(
-            "00020126170009SG.PAYNOW5303702540524.005802SG5912HAWKER STALL6009SINGAPORE63049999",
-        )
+        val sgqrRaw = tlv("00", "01") + tlv("26", tlv("00", "SG.PAYNOW")) +
+            tlv("53", "702") + tlv("54", "24.00") + tlv("58", "SG") +
+            tlv("59", "HAWKER STALL") + tlv("60", "SINGAPORE") + tlv("63", "9999")
+        val sgqr = GlobalCommerceAndSolanaEngine.parseGlobalPaymentQr(sgqrRaw)
+        assertNotNull(sgqr)
         assertEquals("SGQR / PayNow", sgqr!!.railName)
         assertEquals("SGD", sgqr.currency)
 
         // 4. Thailand PromptPay
-        val th = GlobalCommerceAndSolanaEngine.parseGlobalPaymentQr(
-            "00020129240016A000000677010111530376454033805802TH5910BANGKOK QA6007BANGKOK63049999",
-        )
+        val thRaw = tlv("00", "01") + tlv("29", tlv("00", "A000000677010111")) +
+            tlv("53", "764") + tlv("54", "380") + tlv("58", "TH") +
+            tlv("59", "BANGKOK QA") + tlv("60", "BANGKOK") + tlv("63", "9999")
+        val th = GlobalCommerceAndSolanaEngine.parseGlobalPaymentQr(thRaw)
+        assertNotNull(th)
         assertEquals("PromptPay (Thailand)", th!!.railName)
         assertEquals("THB", th.currency)
 
