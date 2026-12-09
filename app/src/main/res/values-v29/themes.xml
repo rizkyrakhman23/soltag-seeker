@@ -2,8 +2,8 @@
 <resources>
     <style name="Theme.SoltagSeeker" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@drawable/launch_screen_background</item>
-        <item name="android:statusBarColor">#080A0F</item>
-        <item name="android:navigationBarColor">#080A0F</item>
+        <item name="android:statusBarColor">#06080C</item>
+        <item name="android:navigationBarColor">#06080C</item>
         <item name="android:forceDarkAllowed">false</item>
     </style>
 </resources>

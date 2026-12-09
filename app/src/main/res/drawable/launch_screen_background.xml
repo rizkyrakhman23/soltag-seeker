@@ -2,10 +2,10 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Instant Matte Obsidian Launch Canvas (Zero Black Flash) -->
     <item android:drawable="@color/soltag_obsidian" />
-    <!-- Centered Minimalist SolTag Brand Emblem -->
+    <!-- Complete Branded Launch Bumper: Logo + SolTag + Tagline + CoinGecko Pill -->
     <item
-        android:width="156dp"
-        android:height="156dp"
-        android:drawable="@drawable/ic_launcher_foreground"
+        android:width="310dp"
+        android:height="310dp"
+        android:drawable="@drawable/launch_bumper_lockup"
         android:gravity="center" />
 </layer-list>
