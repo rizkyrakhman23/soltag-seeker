@@ -430,6 +430,25 @@ class SolTagEngineTest {
         )
     }
 
+    // ------------------------------------------------------------------
+    // 13) Live Zero-Key Proxy Health Parser
+    // ------------------------------------------------------------------
+    @Test
+    fun proxyHealth_parsesZeroKeyAnalystProPayloadCleanly() {
+        val healthJson = """
+            {"status":"ok","service":"soltag-coingecko-proxy","upstream":"coingecko-analyst-pro","keyExposedToClient":false}
+        """.trimIndent()
+        val parsed = com.soltag_seeker.data.CoinGeckoRepository.parseProxyHealthJson(
+            body = healthJson,
+            latencyMs = 142L,
+            endpointUrl = "https://soltag-proxy.indo-otoai.workers.dev/health",
+        )
+        assertTrue(parsed.ok)
+        assertEquals(142L, parsed.latencyMs)
+        assertEquals("coingecko-analyst-pro", parsed.upstream)
+        assertFalse(parsed.keyExposedToClient)
+    }
+
     private fun hexToBytes(hex: String): ByteArray =
         ByteArray(hex.length / 2) { i -> hex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
 }

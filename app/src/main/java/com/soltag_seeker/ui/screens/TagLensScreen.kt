@@ -1,4 +1,7 @@
-@file:OptIn(androidx.camera.core.ExperimentalGetImage::class)
+@file:OptIn(
+    androidx.camera.core.ExperimentalGetImage::class,
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+)
 package com.soltag_seeker.ui.screens
 
 import android.Manifest
@@ -52,6 +55,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Button
@@ -59,9 +63,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -100,6 +106,9 @@ import com.soltag_seeker.domain.SocialLoanEngine
 import com.soltag_seeker.domain.SolTagEngine
 import com.soltag_seeker.domain.UiStrings
 import com.soltag_seeker.hardware.DeviceHardwareManager
+import com.soltag_seeker.hardware.ShareFlexCardRenderer
+import com.soltag_seeker.hardware.rememberShakeDetector
+import com.soltag_seeker.ui.components.CoinGeckoAttributionPill
 import com.soltag_seeker.ui.components.CurrencyPickerBottomSheet
 import com.soltag_seeker.ui.components.GlassCard
 import com.soltag_seeker.ui.components.LiveBadge
@@ -136,8 +145,15 @@ fun TagLensScreen(
     var cameraOpen by remember { mutableStateOf(false) }
     var torchOn by remember { mutableStateOf(false) }
     var currencySheetOpen by remember { mutableStateOf(false) }
+    var longTailSheetOpen by remember { mutableStateOf(false) }
     var liveOcrPreview by remember { mutableStateOf<String?>(null) }
     var lastBarcodeText by remember { mutableStateOf<String?>(null) }
+
+    // Hidden Easter Egg: Shake Phone on TagLens -> "Long Tail Reality Check" + Viral Share Card!
+    rememberShakeDetector(enabled = !longTailSheetOpen) {
+        hardware.vibrateSuccess()
+        longTailSheetOpen = true
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -483,18 +499,38 @@ fun TagLensScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Surface(
-                        onClick = {
-                            hardware.vibrateTick()
-                            viewModel.clearDetectedTag()
-                            lastBarcodeText = null
-                            liveOcrPreview = null
-                        },
-                        shape = RoundedCornerShape(999.dp),
-                        color = c.elevated,
-                        border = BorderStroke(0.75.dp, c.border),
-                    ) {
-                        Text(strings.clearLabel, color = c.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            onClick = {
+                                hardware.vibrateTick()
+                                longTailSheetOpen = true
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                            color = c.accent.copy(alpha = 0.14f),
+                            border = BorderStroke(0.75.dp, c.accent.copy(alpha = 0.35f)),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(Icons.Filled.Share, contentDescription = "Share Card", tint = c.accent, modifier = Modifier.size(12.dp))
+                                Text("Card", color = c.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        Surface(
+                            onClick = {
+                                hardware.vibrateTick()
+                                viewModel.clearDetectedTag()
+                                lastBarcodeText = null
+                                liveOcrPreview = null
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                            color = c.elevated,
+                            border = BorderStroke(0.75.dp, c.border),
+                        ) {
+                            Text(strings.clearLabel, color = c.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -608,6 +644,118 @@ fun TagLensScreen(
             },
             onDismiss = { currencySheetOpen = false },
         )
+    }
+
+    // ---- Shake-to-Reveal Easter Egg: "Long Tail Reality Check" + 1080x1350 Viral Share Card ----
+    if (longTailSheetOpen) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val amount = tag?.amount ?: state.activeFiatAmount
+        val currency = tag?.currency ?: state.activeFiat
+        val formattedFiat = SolTagEngine.formatFiat(amount, currency)
+        val prices = state.market?.pricesInFiat(currency).orEmpty()
+        val solQty = SolTagEngine.fiatToCryptoDirect(amount, prices["SOL"], "SOL") ?: 0.0
+        val nvdaxQty = SolTagEngine.fiatToCryptoDirect(amount, prices["NVDAx"], "NVDAx") ?: 0.0
+        val tslaxQty = SolTagEngine.fiatToCryptoDirect(amount, prices["TSLAx"], "TSLAx") ?: 0.0
+        val bonkQty = SolTagEngine.fiatToCryptoDirect(amount, prices["BONK"], "BONK") ?: 0.0
+        val fiatPerUsd = state.market?.fiatPerUsd(currency) ?: RegionalCultureEngine.profileFor(currency).fallbackPerUsd
+        val goldRes = RegionalCultureEngine.computeGoldParity(amount, fiatPerUsd, state.market?.usdPerXauOz)
+        val goldStr = goldRes?.let { "${"%.3f".format(Locale.US, it.grams)} g" } ?: "—"
+        val fxSaveStr = SolTagEngine.formatFiat(amount * 0.035, currency)
+        val insightLine = if (goldRes != null) {
+            "Skip 10 of these to own ${"%.2f".format(Locale.US, goldRes.grams * 10)}g pure Gold or ${"%.4f".format(Locale.US, nvdaxQty * 10)} NVIDIA shares on Solana!"
+        } else {
+            "Save ~$fxSaveStr in FX vs bank cards — powered by CoinGecko's 51M+ token Long Tail."
+        }
+
+        ModalBottomSheet(
+            onDismissRequest = { longTailSheetOpen = false },
+            sheetState = sheetState,
+            containerColor = c.card,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "LONG TAIL REALITY CHECK",
+                            color = c.accent,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.4.sp,
+                        )
+                        Text(
+                            formattedFiat,
+                            color = c.textPrimary,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    CoinGeckoAttributionPill()
+                }
+
+                GlassCard(padding = 14.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Pure Gold (XAU)", color = c.textSecondary, fontSize = 12.sp)
+                            Text(goldStr, color = c.amber, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("NVIDIA xStock (NVDAx)", color = c.textSecondary, fontSize = 12.sp)
+                            Text("${SolTagEngine.formatCrypto(nvdaxQty, "NVDAx")} sh", color = c.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Tesla xStock (TSLAx)", color = c.textSecondary, fontSize = 12.sp)
+                            Text("${SolTagEngine.formatCrypto(tslaxQty, "TSLAx")} sh", color = c.cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Solana (SOL)", color = c.textSecondary, fontSize = 12.sp)
+                            Text("${SolTagEngine.formatCrypto(solQty, "SOL")} SOL", color = c.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Bonk (Long Tail)", color = c.textSecondary, fontSize = 12.sp)
+                            Text("${SolTagEngine.formatCrypto(bonkQty, "BONK")} BONK", color = c.purple, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                    }
+                }
+
+                Text(insightLine, color = c.textSecondary, fontSize = 12.sp, lineHeight = 18.sp)
+
+                Button(
+                    onClick = {
+                        hardware.vibrateSuccess()
+                        ShareFlexCardRenderer.shareTagLensCard(
+                            context = context,
+                            headlineFiat = formattedFiat,
+                            subtitle = state.lastGlobalQr?.let { "${it.railName} • ${it.merchantName}" }
+                                ?: "Live Purchasing Power • Save ~$fxSaveStr FX",
+                            metrics = listOf(
+                                ShareFlexCardRenderer.FlexMetric("Solana", "${SolTagEngine.formatCrypto(solQty, "SOL")} SOL", "#14F195"),
+                                ShareFlexCardRenderer.FlexMetric("Gold Spot", goldStr, "#F59E0B"),
+                                ShareFlexCardRenderer.FlexMetric("NVIDIA RWA", "${SolTagEngine.formatCrypto(nvdaxQty, "NVDAx")} sh", "#38BDF8"),
+                                ShareFlexCardRenderer.FlexMetric("Long Tail", "${SolTagEngine.formatCrypto(bonkQty, "BONK")} BONK", "#A78BFA"),
+                            ),
+                            insightLine = insightLine,
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
+                ) {
+                    Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Share Long Tail Card (1080×1350)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
+        }
     }
 }
 

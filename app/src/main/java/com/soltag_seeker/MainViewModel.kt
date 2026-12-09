@@ -17,6 +17,7 @@ import com.soltag_seeker.data.CoinGeckoRepository
 import com.soltag_seeker.data.LoanStorageRepository
 import com.soltag_seeker.data.MarketSnapshot
 import com.soltag_seeker.data.MintAuthorityInfo
+import com.soltag_seeker.data.ProxyHealthResult
 import com.soltag_seeker.data.SeekerPerks
 import com.soltag_seeker.data.SolanaRpcClient
 import com.soltag_seeker.data.TokenAuditResult
@@ -65,6 +66,8 @@ data class SolTagUiState(
     val market: MarketSnapshot? = null,
     val trending: List<TrendingPool> = emptyList(),
     val trendingLive: Boolean = false,
+    val proxyHealth: ProxyHealthResult? = null,
+    val proxyHealthLoading: Boolean = false,
     // Tab 1 & 2: Live OCR + 11 Global QR Rails + 12+ Marketplaces + 26 Currencies + 6 Cultural Archetypes
     val detectedTag: SolTagEngine.ParsedPriceTag? = null,
     val lastGlobalQr: GlobalCommerceAndSolanaEngine.GlobalPaymentQr? = null,
@@ -1065,6 +1068,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun customBaseUrl(): String? = repository.customBaseUrl()
     fun apiKeySet(): Boolean = repository.apiKey() != null
+
+    fun verifyProxyHealthLive(showToast: Boolean = true) = viewModelScope.launch {
+        _uiState.update { it.copy(proxyHealthLoading = true) }
+        val res = repository.pingProxyHealth()
+        _uiState.update {
+            it.copy(
+                proxyHealth = res,
+                proxyHealthLoading = false,
+                message = if (showToast) {
+                    if (res.ok) {
+                        "🦎 Proxy 200 OK (${res.latencyMs}ms) • ${res.upstream} • Zero Keys in APK"
+                    } else {
+                        "Proxy check: ${res.upstream} (${res.latencyMs}ms) — public fallback ready"
+                    }
+                } else it.message,
+            )
+        }
+    }
 
     override fun onCleared() {
         stopLiveRefresh()

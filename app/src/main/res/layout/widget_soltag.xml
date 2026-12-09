@@ -135,7 +135,7 @@
             android:background="#9945FF"
             android:gravity="center"
             android:paddingVertical="6dp"
-            android:text="NFC Split"
+            android:text="Pay / QR"
             android:textColor="#FFFFFF"
             android:textSize="12sp"
             android:textStyle="bold" />

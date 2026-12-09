@@ -1,6 +1,11 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class,
+)
 package com.soltag_seeker.ui.components
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -16,6 +21,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +63,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -68,11 +75,29 @@ import com.soltag_seeker.domain.RegionalCultureEngine
 import com.soltag_seeker.domain.SolTagEngine
 import com.soltag_seeker.ui.theme.LocalSolTagColors
 
+/**
+ * Official CoinGecko Attribution Pill:
+ * - Single tap: opens https://www.coingecko.com/en/api (per CoinGecko Attribution Guide)
+ * - Long-press (Easter Egg): runs live Zero-Key Analyst Proxy proof diagnostic when wired
+ */
 @Composable
-fun CoinGeckoAttributionPill(modifier: Modifier = Modifier) {
+fun CoinGeckoAttributionPill(
+    modifier: Modifier = Modifier,
+    onLongPress: (() -> Unit)? = null,
+) {
     val c = LocalSolTagColors.current
+    val context = LocalContext.current
     Surface(
-        modifier = modifier,
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .combinedClickable(
+                onClick = {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.coingecko.com/en/api")))
+                    }
+                },
+                onLongClick = onLongPress,
+            ),
         shape = RoundedCornerShape(999.dp),
         color = c.lime.copy(alpha = if (c.isDark) 0.12f else 0.14f),
         border = BorderStroke(0.75.dp, c.lime.copy(alpha = 0.30f)),

@@ -2,7 +2,9 @@
 package com.soltag_seeker.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,8 +27,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.TrendingDown
 import androidx.compose.material.icons.filled.TrendingUp
@@ -39,6 +43,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -66,6 +71,7 @@ import com.soltag_seeker.data.TokenAuditResult
 import com.soltag_seeker.data.TrendingPool
 import com.soltag_seeker.domain.SolTagEngine
 import com.soltag_seeker.hardware.DeviceHardwareManager
+import com.soltag_seeker.hardware.ShareFlexCardRenderer
 import com.soltag_seeker.ui.components.CoinGeckoAttributionPill
 import com.soltag_seeker.ui.components.GlassCard
 import com.soltag_seeker.ui.components.KpiPill
@@ -209,14 +215,16 @@ fun XRayRadarScreen(
             shape = RoundedCornerShape(16.dp),
         )
 
-        // ---- Quick Verified Tokens Bar ----
+        // ---- Quick Verified Tokens Bar (Solana Seeker SKR + CoinGecko xStocks RWA + Long Tail) ----
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             LuxuryPillChip("JUP", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.JUP_MINT) })
-            LuxuryPillChip("BONK", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.BONK_MINT) })
+            LuxuryPillChip("SKR (Seeker)", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.SKR_MINT) }, selectedColor = c.purple)
             LuxuryPillChip("NVDAx (RWA)", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.NVDAX_MINT) })
+            LuxuryPillChip("TSLAx (RWA)", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.TSLAX_MINT) })
+            LuxuryPillChip("BONK", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.BONK_MINT) })
             LuxuryPillChip("Risk Check", false, { hardware.vibrateTick(); viewModel.showRugTrapDemo() }, selectedColor = c.crimson)
         }
 
@@ -241,6 +249,52 @@ fun XRayRadarScreen(
                 },
                 onAlert = { fireAlert(pool) },
             )
+        }
+
+        // ---- Subtle Contextual Ecosystem Card: CoinGecko Long Tail API ----
+        GlassCard(padding = 14.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "COINGECKO LONG TAIL API",
+                        color = c.lime,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.1.sp,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "21,000+ coins, 51M+ on-chain tokens & xStocks via zero-key Analyst Pro proxy.",
+                        color = c.textSecondary,
+                        fontSize = 11.sp,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    onClick = {
+                        hardware.vibrateTick()
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.coingecko.com/en/api")))
+                        }
+                    },
+                    shape = RoundedCornerShape(999.dp),
+                    color = c.lime.copy(alpha = 0.14f),
+                    border = BorderStroke(0.75.dp, c.lime.copy(alpha = 0.35f)),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Explore", color = c.lime, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.Filled.OpenInNew, contentDescription = null, tint = c.lime, modifier = Modifier.size(12.dp))
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(6.dp))
     }
@@ -442,6 +496,38 @@ fun XRayRadarScreen(
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                     )
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        hardware.vibrateSuccess()
+                        val verdictText = score?.let { "${it.score}/100 • ${it.verdict}" } ?: "Audited"
+                        val gtText = audit.gtScore?.let { "${"%.1f".format(Locale.US, it)}/100" } ?: "N/A"
+                        val holdersText = audit.holderCount?.let { String.format(Locale.US, "%,d", it) } ?: "N/A"
+                        val authText = audit.authorities?.let {
+                            if (!it.mintAuthorityActive && !it.freezeAuthorityActive) "Revoked" else "Active Risk"
+                        } ?: "Checked"
+                        ShareFlexCardRenderer.shareXRayCard(
+                            context = context,
+                            tokenTitle = "${audit.symbol} (${audit.name})",
+                            verdictLine = "Safety $verdictText • Liq ${SolTagEngine.formatUsd(audit.liquidityUsd)}",
+                            metrics = listOf(
+                                ShareFlexCardRenderer.FlexMetric("GT Score", gtText, if (isDanger) "#FB7185" else "#14F195"),
+                                ShareFlexCardRenderer.FlexMetric("Holders", holdersText, "#38BDF8"),
+                                ShareFlexCardRenderer.FlexMetric("Authorities", authText, if (authText == "Revoked") "#14F195" else "#FB7185"),
+                                ShareFlexCardRenderer.FlexMetric("24h Vol", SolTagEngine.formatUsd(audit.volume24h), "#A78BFA"),
+                            ),
+                            insightLine = "Verified on-chain with SolTag X-Ray via Zero-Key CoinGecko Analyst Pro Proxy.",
+                            isDanger = isDanger,
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(0.75.dp, c.border),
+                ) {
+                    Icon(Icons.Filled.Share, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Share X-Ray Card (1080×1350)", color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.height(10.dp))
                 CoinGeckoAttributionPill()

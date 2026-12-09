@@ -262,7 +262,12 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    CoinGeckoAttributionPill()
+                                    CoinGeckoAttributionPill(
+                                        onLongPress = {
+                                            hardware.vibrateSuccess()
+                                            viewModel.verifyProxyHealthLive(showToast = true)
+                                        },
+                                    )
                                     Spacer(Modifier.width(4.dp))
                                     IconButton(
                                         onClick = {
@@ -715,6 +720,103 @@ class MainActivity : ComponentActivity() {
                                                     pinFlowMode = PinFlowMode.VERIFY_TO_DISABLE
                                                 },
                                             )
+                                        }
+                                    }
+                                }
+
+                                HorizontalDivider(color = c.divider, thickness = 0.75.dp)
+
+                                // Ecosystem & Infrastructure Hub (Live Zero-Key Proxy Verification + Partner Links)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(c.elevated)
+                                        .border(0.75.dp, c.border, RoundedCornerShape(16.dp))
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            "Ecosystem & Infrastructure",
+                                            color = c.textPrimary,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Surface(
+                                            onClick = {
+                                                hardware.vibrateTick()
+                                                viewModel.verifyProxyHealthLive(showToast = false)
+                                            },
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = c.accent.copy(alpha = 0.14f),
+                                            border = BorderStroke(0.5.dp, c.accent.copy(alpha = 0.4f)),
+                                        ) {
+                                            Text(
+                                                if (state.proxyHealthLoading) "Testing…" else "Test Proxy",
+                                                color = c.accent,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            )
+                                        }
+                                    }
+
+                                    state.proxyHealth?.let { ph ->
+                                        val okColor = if (ph.ok) c.accent else c.amber
+                                        Text(
+                                            if (ph.ok) {
+                                                "● 200 OK (${ph.latencyMs}ms) • ${ph.upstream} • keyExposed: ${ph.keyExposedToClient}"
+                                            } else {
+                                                "● ${ph.upstream} (${ph.latencyMs}ms) • Public fallback ready"
+                                            },
+                                            color = okColor,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Surface(
+                                            onClick = {
+                                                hardware.vibrateTick()
+                                                runCatching {
+                                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.coingecko.com/en/api")))
+                                                }
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = c.card,
+                                            border = BorderStroke(0.75.dp, c.lime.copy(alpha = 0.35f)),
+                                        ) {
+                                            Column(modifier = Modifier.padding(10.dp)) {
+                                                Text("CoinGecko API ↗", color = c.lime, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Text("Analyst Pro • Zero-Key", color = c.textMuted, fontSize = 10.sp)
+                                            }
+                                        }
+                                        Surface(
+                                            onClick = {
+                                                hardware.vibrateTick()
+                                                runCatching {
+                                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://solanamobile.com")))
+                                                }
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = c.card,
+                                            border = BorderStroke(0.75.dp, c.purple.copy(alpha = 0.35f)),
+                                        ) {
+                                            Column(modifier = Modifier.padding(10.dp)) {
+                                                Text("Solana Seeker ↗", color = c.purple, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Text("MWA 2.0 • dApp Store", color = c.textMuted, fontSize = 10.sp)
+                                            }
                                         }
                                     }
                                 }

@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.soltag_seeker.ui.screens
 
 import android.content.Intent
@@ -6,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -67,6 +70,7 @@ import com.solanamobile.seekerconnect.compose.SeekerConnectButton
 import com.soltag_seeker.MainViewModel
 import com.soltag_seeker.domain.SolTagEngine
 import com.soltag_seeker.hardware.DeviceHardwareManager
+import com.soltag_seeker.hardware.rememberTiltOffset
 import com.soltag_seeker.ui.components.GlassCard
 import com.soltag_seeker.ui.components.LiveBadge
 import com.soltag_seeker.ui.components.RowLabelValue
@@ -91,6 +95,8 @@ fun WalletSeekerScreen(
     val clipboard = LocalClipboardManager.current
     val hardware = remember { DeviceHardwareManager(context) }
     var copied by remember { mutableStateOf(false) }
+    var genesisSealVisible by remember { mutableStateOf(false) }
+    val tilt by rememberTiltOffset(enabled = true)
 
     val solPriceFiat = state.market?.quote("SOL")?.priceIn(state.activeFiat) ?: 0.0
     val balSol = state.solBalance ?: 0.0
@@ -104,24 +110,46 @@ fun WalletSeekerScreen(
             .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // ---- Obsidian Titanium Metal Card (Always sleek dark-metal centerpiece, even in Light Mode like Apple Card / Revolut Metal!) ----
+        // ---- Holographic Obsidian Titanium Metal Card (Accelerometer Tilt Sheen + Long-Press Easter Egg!) ----
+        val sheenStartX = 120f + (tilt.first * 420f)
+        val sheenStartY = 60f + (tilt.second * 260f)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(24.dp))
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = {
+                        hardware.vibrateSuccess()
+                        genesisSealVisible = !genesisSealVisible
+                    },
+                )
                 .background(
                     Brush.linearGradient(
                         colors = listOf(Color(0xFF1A2233), Color(0xFF0E131E), Color(0xFF090C12)),
+                    ),
+                )
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color(0x2214F195),
+                            Color(0x24A78BFA),
+                            Color(0x1A8DC63F),
+                            Color.Transparent,
+                        ),
+                        start = Offset(sheenStartX - 240f, sheenStartY - 180f),
+                        end = Offset(sheenStartX + 460f, sheenStartY + 340f),
                     ),
                 )
                 .border(
                     width = 1.dp,
                     brush = Brush.linearGradient(
                         listOf(
-                            Color.White.copy(alpha = 0.22f),
-                            Color(0xFF14F195).copy(alpha = 0.45f),
-                            Color(0xFFA78BFA).copy(alpha = 0.25f),
-                            Color.White.copy(alpha = 0.06f),
+                            Color.White.copy(alpha = 0.24f),
+                            Color(0xFF14F195).copy(alpha = 0.50f),
+                            Color(0xFFA78BFA).copy(alpha = 0.30f),
+                            Color.White.copy(alpha = 0.08f),
                         ),
                     ),
                     shape = RoundedCornerShape(24.dp),
@@ -207,6 +235,23 @@ fun WalletSeekerScreen(
                             }
                             if (copied) Text("Address copied", color = Color(0xFF8DC63F), fontSize = 11.sp)
                         }
+                    }
+                }
+                if (genesisSealVisible) {
+                    Spacer(Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0x1E14F195),
+                        border = BorderStroke(0.75.dp, Color(0x6614F195)),
+                    ) {
+                        Text(
+                            "✦ GENESIS SEEKER READY  •  COINGECKO LONG TAIL EDITION",
+                            color = Color(0xFF14F195),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
                     }
                 }
             }
@@ -320,6 +365,29 @@ fun WalletSeekerScreen(
                         color = c.textSecondary,
                         fontSize = 11.sp,
                     )
+                }
+            }
+            if (perks?.liveRefreshUnlocked != true) {
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = {
+                        hardware.vibrateTick()
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://solanamobile.com")))
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(40.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(0.75.dp, c.purple.copy(alpha = 0.45f)),
+                ) {
+                    Text(
+                        "Explore Solana Seeker Hardware",
+                        color = c.purple,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Icon(Icons.Filled.OpenInNew, contentDescription = null, tint = c.purple, modifier = Modifier.size(12.dp))
                 }
             }
             Spacer(Modifier.height(10.dp))

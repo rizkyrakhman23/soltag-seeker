@@ -1,13 +1,13 @@
 # SolTag — Every Price. Every Rail. One Tap.
 
-[![Download APK](https://img.shields.io/badge/Download_APK-SolTag_v2.6-14F195?style=for-the-badge)](https://github.com/rizkyrakhman23/soltag-seeker/releases/latest)
+[![Download APK](https://img.shields.io/badge/Download_APK-SolTag_v2.7-14F195?style=for-the-badge)](https://github.com/rizkyrakhman23/soltag-seeker/releases/latest)
 [![Live Proxy](https://img.shields.io/badge/Analyst_Proxy-LIVE_%2Fhealth-38BDF8?style=for-the-badge)](https://soltag-proxy.indo-otoai.workers.dev/health)
 [![Data by CoinGecko API](https://img.shields.io/badge/Data_by-CoinGecko_API-8DC63F?style=for-the-badge)](https://www.coingecko.com/en/api)
 [![Solana Mobile Seeker](https://img.shields.io/badge/Solana_Mobile-Seeker_Connect_0.2.0-9945FF?style=for-the-badge)](https://docs.solanamobile.com/)
 
 > **Native Android Kotlin + Jetpack Compose app** built from scratch on the official **`npx solana-mobile@latest create -t kotlin-compose-minimal`** template (`com.soltag_seeker`, **Seeker Connect 0.2.0 / MWA 2.0**) for **The "Long Tail" Hackathon (Superteam Earn × CoinGecko API — Track: Seeker Mobile Apps)**.
 
-- **Universal Installable APK (API 26–37 • ARM64 / ARMv7 / x86_64):** [Download Latest `SolTag-v2.6.apk`](https://github.com/rizkyrakhman23/soltag-seeker/releases/latest)
+- **Universal Installable APK (API 26–37 • ARM64 / ARMv7 / x86_64):** [Download Latest `SolTag-v2.7.apk`](https://github.com/rizkyrakhman23/soltag-seeker/releases/latest)
 - **Verified End-to-End Wallet Flow:** Tested live with Solana **Fake Wallet** on **both** a physical Android 11 ARM phone (*Infinix Hot 11 NFC*) and an Android 12 x86_64 emulator (*MuMu Player*).
 - **Zero API Keys in APK or Git:** All CoinGecko Analyst Pro endpoints route through our stateless Cloudflare Worker proxy ([`https://soltag-proxy.indo-otoai.workers.dev/health`](https://soltag-proxy.indo-otoai.workers.dev/health)) where `CG_PRO_API_KEY` is stored strictly as an encrypted server-side secret (`"keyExposedToClient": false`).
 - **Attribution:** **Data by CoinGecko API** — displayed across every tab, Token X-Ray sheet, 4×2 Home-Screen Widget, and signed on-chain receipt.
@@ -22,7 +22,11 @@ No physical receipt or international QR code on your desk? Install [`SolTag-v2.6
 1. **Instant Branded Launch (0s Friction):** Open **SolTag** — native launch bumper opens directly into the app (optional 6-Digit PIN starts **OFF** by default so you can evaluate immediately).
 2. **Point TagLens Camera at Any Card Below (100% On-Device):** Scan **Indonesia QRIS**, **India UPI**, **Brazil Pix**, **Europe SEPA**, the **P2P Social Loan Contract QR**, or the **Printed Cafe Receipt** right off your monitor to see instant CoinGecko multi-fiat conversion (`SOL`, `USDC`, `JUP`, `NVDAx`, `TSLAx`, Gold `XAU`) + automatic cultural tax/tip detection.
 3. **Connect & Sign via MWA 2.0 / Seeker Connect:** Tap the top **Global Balance Strip** (or **Wallet** tab) → **Connect** with Fake Wallet / Seed Vault → execute a **Devnet Atomic SOL Transfer**, fund a **Digital Cash Tip Pass**, or sign an **X-Ray Audit Receipt**.
-4. **Inspect Live CoinGecko Analyst Security:** Open **X-Ray** → tap **`JUP`**, **`BONK`**, or **`NVDAx`** to see live **GT Trust Score (`/100`)**, **Total Holders**, **Top-10 Holder Concentration (`%`)**, **Honeypot Signal**, **24h Hourly OHLCV Sparkline**, and **Mainnet Mint/Freeze Authorities**.
+4. **Inspect Live CoinGecko Analyst Security:** Open **X-Ray** → tap **`JUP`**, **`SKR (Seeker)`**, **`NVDAx`**, or **`TSLAx`** to see live **GT Trust Score (`/100`)**, **Total Holders**, **Top-10 Holder Concentration (`%`)**, **Honeypot Signal**, **24h Hourly OHLCV Sparkline**, and **Mainnet Mint/Freeze Authorities** — then tap **`Share X-Ray Card`** for an on-device 1080×1350 PNG card.
+5. **Hidden Hardware Easter Eggs (Try Them! 👀):**
+   - **Shake your phone on `TagLens`** *(Accelerometer)* → unlocks the **"Long Tail Reality Check"** card (Gold `XAU` grams + `NVDAx` + `TSLAx` + `BONK` + 1-tap `1080×1350` Viral Share Card!).
+   - **Tilt your phone on `Wallet`** *(Accelerometer)* → glides a real-time holographic metallic sheen across the Titanium Metal Card (and **Long-Press** the card for the Genesis Seeker seal!).
+   - **Long-Press `Data by CoinGecko API`** in the Top Bar (or tap **`Test Proxy`** in Settings) → live-pings our zero-key Cloudflare proxy (`200 OK • ms • coingecko-analyst-pro • keyExposed: false`).
 
 ![SolTag — For Judges: 30-Second Desk Test Sheet](docs/judge-test-sheet.png)
 

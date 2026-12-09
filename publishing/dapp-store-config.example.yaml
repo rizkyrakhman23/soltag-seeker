@@ -1,4 +1,4 @@
-# Solana dApp Store Publishing Manifest Template (SolTag)
+# Solana dApp Store Publishing Manifest Template (SolTag v2.7)
 # Reference: https://docs.solanamobile.com/dapp-store/intro
 publisher:
   name: "Rizky Suhamdi Rakhman"
@@ -10,12 +10,12 @@ app:
   urls:
     license_url: "https://github.com/rizkyrakhman23/soltag-seeker/blob/main/LICENSE"
     copyright_url: "https://github.com/rizkyrakhman23/soltag-seeker/blob/main/LICENSE"
-    privacy_policy_url: "https://github.com/rizkyrakhman23/soltag-seeker#privacy"
+    privacy_policy_url: "https://github.com/rizkyrakhman23/soltag-seeker/blob/main/PRIVACY.md"
     website: "https://github.com/rizkyrakhman23/soltag-seeker"
 release:
   catalog:
     en-US:
-      name: "SolTag — Live Price-Tag OCR & NFC Split-Pay"
-      short_description: "Point camera at any receipt or price tag for live CoinGecko SOL/xStocks cost, GPS NFC split-pay & Solana X-Ray."
-      long_description: "SolTag turns Solana Seeker into a real-world purchasing-power lens and non-custodial NFC bill splitter powered by CoinGecko multi-fiat & onchain data."
-      new_in_version: "Initial Seeker release: TagLens live price OCR, GPS auto-currency, NFC split-pay, Mint/Freeze Authority X-Ray, 24h OHLCV sparklines, Share Sheet, and 4x2 Home Widget."
+      name: "SolTag — Every Price. Every Rail. One Tap."
+      short_description: "Scan receipts & 11 global QR rails for live CoinGecko SOL/xStocks/Gold rates, direct server tips, P2P loans & Solana X-Ray."
+      long_description: "SolTag turns Solana Seeker into a borderless daily money super-app: on-device ML Kit price-tag OCR, 11 global payment QR rails (QRIS, Pix, UPI, SEPA, PayNow, PromptPay), 16 languages (incl. RTL Arabic), 26 CoinGecko currencies + Gold (XAU) + xStocks, atomic direct-to-server tipping, P2P social lending, CoinGecko Analyst Pro token security X-Ray, accelerometer Easter eggs, viral share cards, and optional 6-digit Step-Up PIN."
+      new_in_version: "v2.7: Zero-key CoinGecko Analyst Pro proxy, GT Trust Score & Top-10 Holder X-Ray, 11 global QR rails, P2P Social Lending, 2-layer 6-Digit Step-Up PIN, Dark/Light/Auto theme, Shake-to-Reveal Long Tail Reality Check, Holographic Tilt Metal Card, and 1080x1350 viral Share Cards."
