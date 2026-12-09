@@ -1,7 +1,7 @@
 package com.soltag_seeker.domain
 
-import net.i2p.crypto.eddsa.EdDSAPrivateKeySpec
 import net.i2p.crypto.eddsa.spec.EdDSANamedCurveTable
+import net.i2p.crypto.eddsa.spec.EdDSAPrivateKeySpec
 import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.net.URLDecoder
@@ -394,9 +394,9 @@ object GlobalCommerceAndSolanaEngine {
         cluster: String = "devnet",
     ): DigitalCashTipPass {
         require(seed32.size == 32) { "Ed25519 seed must be exactly 32 bytes" }
-        val ed25519Spec = EdDSANamedCurveTable.getByName("Ed25519")
+        val ed25519Spec = EdDSANamedCurveTable.ED_25519_CURVE_SPEC
         val privSpec = EdDSAPrivateKeySpec(seed32, ed25519Spec)
-        val pubKey32 = privSpec.a.toByteArray()
+        val pubKey32 = privSpec.getA().toByteArray()
         require(pubKey32.size == 32) { "Derived Ed25519 public key must be 32 bytes" }
 
         // Standard Solana 64-byte keypair format: [32-byte seed || 32-byte public key]
