@@ -43,20 +43,21 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Rename APK for release
-        run: cp app/build/outputs/apk/debug/app-debug.apk SolTag-v2.1.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk SolTag-v2.2.apk
 
       - name: Publish GitHub Release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.1.${{ github.run_number }}
-          name: SolTag v2.1.${{ github.run_number }}
-          files: SolTag-v2.1.apk
+          tag_name: v2.2.${{ github.run_number }}
+          name: SolTag v2.2.${{ github.run_number }}
+          files: SolTag-v2.2.apk
           body: |
-            **SolTag v2.0 — Global Real-World Crypto Companion (16 Languages + RTL Arabic, 26 CoinGecko Currencies + Gold XAU, 11 Global QR Rails, 12+ Marketplaces Share Sheet, Atomic Direct-to-Server Tip & Ed25519 Digital Cash Tip Pass)**
-            Built on the official Solana Mobile `kotlin-compose-minimal` template (`SeekerConnect 0.2.0`).
-            - Universal APK (Android 8.0 API 26 – Android 15+, ARM64 / ARMv7 / x86_64)
-            - Attribution: **Data by CoinGecko API**
-            - Security: Zero API keys bundled in this APK
+            **SolTag v2.2 — Every Price. Every Rail. One Tap.**
+            Luxury Minimalist Redesign (Revolut Metal x Phantom x Apple Wallet) on the official Solana Mobile `kotlin-compose-minimal` template (`SeekerConnect 0.2.0`).
+            - 16 Languages (incl. Native RTL Arabic) • 26 Verified CoinGecko Currencies + Gold (XAU) + xStocks
+            - 11 Global Payment QR Rails • 12+ Marketplaces Screenshot OCR • Dual-Mode Receive/Pay QR
+            - P2P Social Lending & Installments • Atomic Direct-to-Server Tip & Ed25519 Digital Cash Tip Pass
+            - Attribution: **Data by CoinGecko API** • Security: Zero API keys bundled in this APK
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

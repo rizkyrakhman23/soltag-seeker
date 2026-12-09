@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,20 +37,26 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,6 +81,9 @@ import com.soltag_seeker.domain.RegionalCultureEngine
 import com.soltag_seeker.domain.UiStrings
 import com.soltag_seeker.hardware.DeviceHardwareManager
 import com.soltag_seeker.ui.components.CoinGeckoAttributionPill
+import com.soltag_seeker.ui.components.CurrencyPickerBottomSheet
+import com.soltag_seeker.ui.components.FloatingStatusToast
+import com.soltag_seeker.ui.components.LuxuryPillChip
 import com.soltag_seeker.ui.components.SolTagBrandMark
 import com.soltag_seeker.ui.components.SolTagSplashBumper
 import com.soltag_seeker.ui.screens.NfcSplitPayScreen
@@ -81,15 +91,17 @@ import com.soltag_seeker.ui.screens.SocialLendScreen
 import com.soltag_seeker.ui.screens.TagLensScreen
 import com.soltag_seeker.ui.screens.WalletSeekerScreen
 import com.soltag_seeker.ui.screens.XRayRadarScreen
+import com.soltag_seeker.ui.theme.CarbonElevated
 import com.soltag_seeker.ui.theme.GlassBorder
 import com.soltag_seeker.ui.theme.GlassCard
+import com.soltag_seeker.ui.theme.HairlineDivider
 import com.soltag_seeker.ui.theme.Obsidian
 import com.soltag_seeker.ui.theme.SolanaEmerald
-import com.soltag_seeker.ui.theme.SolanaPurple
 import com.soltag_seeker.ui.theme.SoltagSeekerTheme
 import com.soltag_seeker.ui.theme.TextMuted
 import com.soltag_seeker.ui.theme.TextPrimary
 import com.soltag_seeker.ui.theme.TextSecondary
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
 
@@ -117,8 +129,18 @@ class MainActivity : ComponentActivity() {
 
                 var showSplashBumper by remember { mutableStateOf(true) }
                 var settingsOpen by remember { mutableStateOf(false) }
+                var currencySheetOpen by remember { mutableStateOf(false) }
+                var advancedApiOpen by remember { mutableStateOf(false) }
                 var proxyUrl by remember { mutableStateOf(viewModel.customBaseUrl() ?: "") }
                 var apiKey by remember { mutableStateOf("") }
+
+                // Auto-dismiss transient toast messages cleanly after 2.6 seconds
+                LaunchedEffect(state.message) {
+                    if (!state.message.isNullOrBlank()) {
+                        delay(2600)
+                        viewModel.clearMessage()
+                    }
+                }
 
                 CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
                     Box(
@@ -133,6 +155,7 @@ class MainActivity : ComponentActivity() {
                                 .navigationBarsPadding()
                                 .imePadding(),
                         ) {
+                            // ---- Ultra-Clean Minimalist Top Bar (Single CoinGecko attribution across all 5 tabs) ----
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -151,21 +174,29 @@ class MainActivity : ComponentActivity() {
                                         fontSize = 18.sp,
                                         color = TextPrimary,
                                         fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.2.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    Text(
-                                        state.language.flag,
-                                        fontSize = 13.sp,
-                                        modifier = Modifier.clickable {
+                                    Surface(
+                                        onClick = {
                                             hardware.vibrateTick()
                                             settingsOpen = true
                                         },
-                                    )
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = CarbonElevated,
+                                        border = BorderStroke(0.75.dp, GlassBorder),
+                                    ) {
+                                        Text(
+                                            state.language.flag,
+                                            fontSize = 11.sp,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        )
+                                    }
                                     if (state.address != null) {
                                         Box(
                                             modifier = Modifier
-                                                .size(8.dp)
+                                                .size(7.dp)
                                                 .clip(CircleShape)
                                                 .background(SolanaEmerald),
                                         )
@@ -173,14 +204,20 @@ class MainActivity : ComponentActivity() {
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     CoinGeckoAttributionPill()
+                                    Spacer(Modifier.width(4.dp))
                                     IconButton(
                                         onClick = {
                                             hardware.vibrateTick()
                                             settingsOpen = true
                                         },
-                                        modifier = Modifier.size(36.dp),
+                                        modifier = Modifier.size(34.dp),
                                     ) {
-                                        Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = TextMuted)
+                                        Icon(
+                                            Icons.Filled.Settings,
+                                            contentDescription = "Settings",
+                                            tint = TextSecondary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
                                     }
                                 }
                             }
@@ -235,9 +272,20 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                             }
-                            Spacer(Modifier.height(80.dp))
+                            Spacer(Modifier.height(78.dp))
                         }
 
+                        // ---- Auto-Dismiss Floating Toast Pill (never stuck permanently in content!) ----
+                        FloatingStatusToast(
+                            message = state.message,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(horizontal = 20.dp)
+                                .padding(bottom = 86.dp),
+                        )
+
+                        // ---- Sleek Matte Floating Bottom Dock ----
                         FloatingBottomNav(
                             selected = state.activeTab,
                             strings = strings,
@@ -266,109 +314,154 @@ class MainActivity : ComponentActivity() {
 
                     SeekerConnectDialogs(viewModel.dialogs)
 
+                    // ---- Luxury Settings Bottom Sheet (16 Languages + 26 Currencies + Collapsible Dev API) ----
                     if (settingsOpen) {
-                        AlertDialog(
+                        val settingsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                        val activeProfile = RegionalCultureEngine.profileFor(state.activeFiat)
+                        ModalBottomSheet(
                             onDismissRequest = { settingsOpen = false },
-                            title = { Text(strings.settingsTitle, color = TextPrimary, fontSize = 17.sp) },
-                            text = {
-                                Column(
-                                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    // ---- 16 Languages Selector (with Native RTL Arabic!) ----
-                                    Text(strings.languageLabel, color = SolanaEmerald, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            sheetState = settingsSheetState,
+                            containerColor = GlassCard,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 20.dp)
+                                    .padding(bottom = 28.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Text(strings.settingsTitle, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+
+                                // 16 Languages
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(strings.languageLabel, color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     Row(
                                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         AppLanguage.entries.forEach { lang ->
-                                            FilterChip(
+                                            LuxuryPillChip(
+                                                label = "${lang.flag} ${lang.nativeName}",
                                                 selected = state.language == lang,
                                                 onClick = {
                                                     hardware.vibrateTick()
                                                     viewModel.setLanguage(lang)
                                                 },
-                                                label = { Text("${lang.flag} ${lang.nativeName}", fontSize = 11.sp, maxLines = 1) },
-                                                colors = FilterChipDefaults.filterChipColors(
-                                                    selectedContainerColor = SolanaEmerald,
-                                                    selectedLabelColor = Obsidian,
-                                                    containerColor = Color.White.copy(alpha = 0.05f),
-                                                    labelColor = TextPrimary,
-                                                ),
-                                                border = BorderStroke(1.dp, GlassBorder),
                                             )
                                         }
                                     }
+                                }
 
-                                    // ---- 26 Verified CoinGecko Currencies (Grouped by Economic & Regional Tiers) ----
-                                    Text(strings.currencyLabel, color = SolanaPurple, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    RegionalCultureEngine.CurrencyGroup.entries.forEach { group ->
-                                        Text(group.label, color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            RegionalCultureEngine.ALL_CURRENCIES
-                                                .filter { it.group == group }
-                                                .forEach { cur ->
-                                                    FilterChip(
-                                                        selected = state.activeFiat == cur.code,
-                                                        onClick = {
-                                                            hardware.vibrateTick()
-                                                            viewModel.selectCurrency(cur.code, "Settings (${cur.code})", resetAmount = false)
-                                                        },
-                                                        label = { Text("${cur.flag} ${cur.code}", fontSize = 11.sp, maxLines = 1) },
-                                                        colors = FilterChipDefaults.filterChipColors(
-                                                            selectedContainerColor = SolanaPurple,
-                                                            selectedLabelColor = Color.White,
-                                                            containerColor = Color.White.copy(alpha = 0.05f),
-                                                            labelColor = TextPrimary,
-                                                        ),
-                                                        border = BorderStroke(1.dp, GlassBorder),
-                                                    )
-                                                }
+                                HorizontalDivider(color = HairlineDivider, thickness = 0.75.dp)
+
+                                // 26 Currencies Launcher Row
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(CarbonElevated)
+                                        .border(0.75.dp, GlassBorder, RoundedCornerShape(16.dp))
+                                        .clickable {
+                                            hardware.vibrateTick()
+                                            currencySheetOpen = true
                                         }
+                                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column {
+                                        Text(strings.currencyLabel, color = TextSecondary, fontSize = 11.sp)
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            "${activeProfile.flag} ${activeProfile.code} — ${activeProfile.name}",
+                                            color = TextPrimary,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
                                     }
+                                    Text("Change", color = SolanaEmerald, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
 
-                                    // ---- Optional CoinGecko Proxy / Analyst Key ----
-                                    Text(
-                                        "Optional CoinGecko proxy or Analyst key (stored locally only — zero keys bundled in APK).",
-                                        color = TextSecondary,
-                                        fontSize = 11.sp,
+                                HorizontalDivider(color = HairlineDivider, thickness = 0.75.dp)
+
+                                // Collapsible Advanced Developer API Settings (Hidden cleanly by default!)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { advancedApiOpen = !advancedApiOpen }
+                                        .padding(vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column {
+                                        Text("Developer API (Optional)", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            if (viewModel.apiKeySet()) "Custom CoinGecko key saved locally" else "Using public CoinGecko Spot API",
+                                            color = TextMuted,
+                                            fontSize = 11.sp,
+                                        )
+                                    }
+                                    Icon(
+                                        if (advancedApiOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                        contentDescription = null,
+                                        tint = TextSecondary,
                                     )
+                                }
+
+                                if (advancedApiOpen) {
                                     OutlinedTextField(
                                         value = proxyUrl,
                                         onValueChange = { proxyUrl = it },
-                                        label = { Text("Custom proxy base URL") },
+                                        label = { Text("Custom proxy URL") },
                                         placeholder = { Text("https://your-worker.workers.dev") },
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = SolanaEmerald,
+                                            unfocusedBorderColor = GlassBorder,
+                                        ),
                                     )
                                     OutlinedTextField(
                                         value = apiKey,
                                         onValueChange = { apiKey = it },
-                                        label = { Text("CoinGecko Analyst key") },
+                                        label = { Text("CoinGecko Analyst key (local only)") },
                                         placeholder = { Text("x-cg-pro-api-key") },
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    Text(
-                                        if (viewModel.apiKeySet()) "Key saved on device." else "Public CoinGecko Spot API active.",
-                                        color = TextMuted,
-                                        fontSize = 11.sp,
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = SolanaEmerald,
+                                            unfocusedBorderColor = GlassBorder,
+                                        ),
                                     )
                                 }
+
+                                Button(
+                                    onClick = {
+                                        viewModel.saveSettings(proxyUrl, apiKey)
+                                        settingsOpen = false
+                                    },
+                                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = SolanaEmerald, contentColor = Obsidian),
+                                    shape = RoundedCornerShape(14.dp),
+                                ) {
+                                    Text(strings.saveLabel, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                }
+                            }
+                        }
+                    }
+
+                    if (currencySheetOpen) {
+                        CurrencyPickerBottomSheet(
+                            activeCurrency = state.activeFiat,
+                            onSelect = { code ->
+                                hardware.vibrateTick()
+                                viewModel.selectCurrency(code, "Settings ($code)", resetAmount = false)
                             },
-                            confirmButton = {
-                                TextButton(onClick = {
-                                    viewModel.saveSettings(proxyUrl, apiKey)
-                                    settingsOpen = false
-                                }) { Text(strings.saveLabel, color = SolanaEmerald) }
-                            },
-                            dismissButton = {
-                                TextButton(onClick = { settingsOpen = false }) { Text(strings.cancelLabel, color = TextMuted) }
-                            },
-                            containerColor = GlassCard,
+                            onDismiss = { currencySheetOpen = false },
                         )
                     }
                 }
@@ -427,7 +520,6 @@ class MainActivity : ComponentActivity() {
             viewModel.selectTab(intent.getIntExtra("soltag_tab", 0))
         }
 
-        // 1) Deep-link: solana:... from Shopify, Chrome, WhatsApp, Telegram
         if (intent.action == Intent.ACTION_VIEW && intent.data?.scheme.equals("solana", ignoreCase = true)) {
             val rawUri = intent.dataString
             if (!rawUri.isNullOrBlank()) {
@@ -437,7 +529,6 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // 2) Share Sheet: Product / Receipt Screenshot from Shopee, Tokopedia, Amazon, App Store, Google Play
         if (intent.action == Intent.ACTION_SEND && intent.type?.startsWith("image/") == true) {
             val imageUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
@@ -457,7 +548,6 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // 3) Share Sheet: Text / Marketplace URL / Solana Mint
         if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
             val shared = intent.getStringExtra(Intent.EXTRA_TEXT)
             if (!shared.isNullOrBlank()) {
@@ -467,7 +557,6 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // 4) NFC Fallback Intent
         val writeUri = viewModel.uiState.value.pendingNfcWriteUri
         val tag = hardware.extractTag(intent)
         if (writeUri != null && tag != null) {
@@ -506,9 +595,9 @@ private fun FloatingBottomNav(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(26.dp))
             .background(GlassCard.copy(alpha = 0.96f))
-            .border(1.dp, GlassBorder, RoundedCornerShape(28.dp))
+            .border(0.75.dp, GlassBorder, RoundedCornerShape(26.dp))
             .padding(horizontal = 6.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
@@ -518,8 +607,8 @@ private fun FloatingBottomNav(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(if (isSelected) SolanaEmerald.copy(alpha = 0.16f) else Color.Transparent)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(if (isSelected) SolanaEmerald.copy(alpha = 0.14f) else Color.Transparent)
                     .clickable { onSelect(index) }
                     .padding(horizontal = 4.dp, vertical = 7.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -528,15 +617,16 @@ private fun FloatingBottomNav(
                     item.icon,
                     contentDescription = item.label,
                     tint = if (isSelected) SolanaEmerald else TextMuted,
-                    modifier = Modifier.size(21.dp),
+                    modifier = Modifier.size(20.dp),
                 )
+                Spacer(Modifier.height(2.dp))
                 Text(
                     item.label,
                     color = if (isSelected) SolanaEmerald else TextMuted,
                     fontSize = 10.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                 )
             }
         }

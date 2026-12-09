@@ -987,7 +987,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setAlertMessage(msg: String) {
-        _uiState.update { it.copy(alertMessage = msg) }
+        _uiState.update { it.copy(alertMessage = msg, message = msg) }
+    }
+
+    fun clearMessage() {
+        _uiState.update { it.copy(message = null) }
     }
 
     fun saveSettings(baseUrl: String, apiKey: String) {

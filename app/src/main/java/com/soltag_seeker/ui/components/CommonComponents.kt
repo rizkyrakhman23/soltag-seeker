@@ -1,13 +1,21 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.soltag_seeker.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,13 +26,27 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,15 +60,21 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.soltag_seeker.domain.RegionalCultureEngine
 import com.soltag_seeker.domain.SolTagEngine
 import com.soltag_seeker.ui.theme.Amber
+import com.soltag_seeker.ui.theme.CarbonElevated
 import com.soltag_seeker.ui.theme.CoinGeckoLime
 import com.soltag_seeker.ui.theme.Crimson
 import com.soltag_seeker.ui.theme.GlassBorder
 import com.soltag_seeker.ui.theme.GlassCard
+import com.soltag_seeker.ui.theme.HairlineDivider
+import com.soltag_seeker.ui.theme.Obsidian
+import com.soltag_seeker.ui.theme.ObsidianSurface
 import com.soltag_seeker.ui.theme.SolanaEmerald
 import com.soltag_seeker.ui.theme.TextMuted
 import com.soltag_seeker.ui.theme.TextPrimary
@@ -57,15 +85,16 @@ fun CoinGeckoAttributionPill(modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(999.dp),
-        color = CoinGeckoLime.copy(alpha = 0.14f),
+        color = CoinGeckoLime.copy(alpha = 0.12f),
+        border = BorderStroke(0.75.dp, CoinGeckoLime.copy(alpha = 0.28f)),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(6.dp)
+                    .size(5.dp)
                     .clip(CircleShape)
                     .background(CoinGeckoLime),
             )
@@ -74,46 +103,276 @@ fun CoinGeckoAttributionPill(modifier: Modifier = Modifier) {
                 "Data by CoinGecko API",
                 color = CoinGeckoLime,
                 fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
             )
         }
     }
 }
 
+/** Ultra-clean, non-truncating live status indicator. */
 @Composable
-fun LiveBadge(isLive: Boolean, modifier: Modifier = Modifier) {
+fun LiveBadge(isLive: Boolean, compact: Boolean = false, modifier: Modifier = Modifier) {
     val color = if (isLive) SolanaEmerald else Amber
-    val label = if (isLive) "● LIVE CoinGecko API" else "CACHED REF"
+    val label = when {
+        compact && isLive -> "LIVE"
+        compact -> "CACHED"
+        isLive -> "LIVE • CoinGecko"
+        else -> "CACHED REF"
+    }
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(999.dp),
-        color = color.copy(alpha = 0.14f),
+        color = color.copy(alpha = 0.12f),
+        border = BorderStroke(0.75.dp, color.copy(alpha = 0.25f)),
     ) {
-        Text(
-            label,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-            color = color,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(color),
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(
+                label,
+                color = color,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
+    padding: Dp = 16.dp,
     content: @Composable () -> Unit,
 ) {
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, GlassBorder, RoundedCornerShape(18.dp)),
-        shape = RoundedCornerShape(18.dp),
+            .border(0.75.dp, GlassBorder, RoundedCornerShape(22.dp)),
+        shape = RoundedCornerShape(22.dp),
         color = GlassCard,
     ) {
-        Column(modifier = Modifier.padding(14.dp)) { content() }
+        Column(modifier = Modifier.padding(padding)) { content() }
+    }
+}
+
+/** Revolut / Apple-style smooth segmented capsule switcher (replaces cluttered FilterChips). */
+@Composable
+fun LuxurySegmentedControl(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    accentColor: Color = SolanaEmerald,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(ObsidianSurface)
+            .border(0.75.dp, GlassBorder, RoundedCornerShape(16.dp))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        options.forEachIndexed { index, label ->
+            val selected = index == selectedIndex
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (selected) accentColor else Color.Transparent)
+                    .clickable { onSelect(index) }
+                    .padding(vertical = 10.dp, horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    color = if (selected) Obsidian else TextSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** Monochrome titanium pill chip — disciplined, minimal, never rainbow-noisy. */
+@Composable
+fun LuxuryPillChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selectedColor: Color = SolanaEmerald,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(999.dp),
+        color = if (selected) selectedColor.copy(alpha = 0.18f) else CarbonElevated.copy(alpha = 0.7f),
+        border = BorderStroke(
+            width = if (selected) 1.dp else 0.75.dp,
+            color = if (selected) selectedColor else GlassBorder,
+        ),
+    ) {
+        Text(
+            text = label,
+            color = if (selected) selectedColor else TextSecondary,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+        )
+    }
+}
+
+/** Auto-dismissing floating toast pill above bottom navigation bar. */
+@Composable
+fun FloatingStatusToast(
+    message: String?,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = !message.isNullOrBlank(),
+        enter = fadeIn(tween(200)) + slideInVertically { it / 2 },
+        exit = fadeOut(tween(240)) + slideOutVertically { it / 2 },
+        modifier = modifier,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = CarbonElevated.copy(alpha = 0.96f),
+            border = BorderStroke(0.75.dp, SolanaEmerald.copy(alpha = 0.45f)),
+            shadowElevation = 8.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(SolanaEmerald),
+                )
+                Text(
+                    text = message.orEmpty(),
+                    color = TextPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** Searchable 26-Currency Bottom Sheet (Replaces noisy 26-chip scroll bars). */
+@Composable
+fun CurrencyPickerBottomSheet(
+    activeCurrency: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) RegionalCultureEngine.ALL_CURRENCIES
+        else RegionalCultureEngine.ALL_CURRENCIES.filter {
+            it.code.lowercase().contains(q) || it.name.lowercase().contains(q)
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = GlassCard,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                "Select Currency (26 CoinGecko Spot Rates)",
+                color = TextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search USD, IDR, JPY, KWD, EUR…", color = TextMuted, fontSize = 13.sp) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = SolanaEmerald,
+                    unfocusedBorderColor = GlassBorder,
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary,
+                    cursorColor = SolanaEmerald,
+                ),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(360.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                filtered.forEach { cur ->
+                    val selected = cur.code == activeCurrency
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) SolanaEmerald.copy(alpha = 0.12f) else Color.Transparent)
+                            .clickable {
+                                onSelect(cur.code)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(cur.flag, fontSize = 18.sp)
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(cur.code, color = if (selected) SolanaEmerald else TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text(cur.name, color = TextSecondary, fontSize = 11.sp)
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(cur.symbol.trim(), color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            if (selected) {
+                                Spacer(Modifier.width(8.dp))
+                                Icon(Icons.Filled.Check, contentDescription = null, tint = SolanaEmerald, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = HairlineDivider, thickness = 0.5.dp)
+                }
+            }
+        }
     }
 }
 
@@ -121,15 +380,16 @@ fun GlassCard(
 fun KpiPill(label: String, value: String, tone: Color = TextPrimary, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = Color.White.copy(alpha = 0.04f),
+        shape = RoundedCornerShape(14.dp),
+        color = CarbonElevated.copy(alpha = 0.7f),
+        border = BorderStroke(0.75.dp, GlassBorder),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(label, color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Spacer(Modifier.height(2.dp))
+            Text(label, color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Spacer(Modifier.height(3.dp))
             Text(
                 value,
                 color = tone,
@@ -157,7 +417,7 @@ fun SafetyScoreGauge(
     }
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.size(size)) {
-            val stroke = Stroke(width = 13f, cap = StrokeCap.Round)
+            val stroke = Stroke(width = 12f, cap = StrokeCap.Round)
             drawArc(
                 color = Color.White.copy(alpha = 0.08f),
                 startAngle = 135f,
@@ -181,7 +441,6 @@ fun SafetyScoreGauge(
     }
 }
 
-/** Native Jetpack Compose 24h OHLCV Sparkline Chart drawn directly from CoinGecko / GeckoTerminal candles. */
 @Composable
 fun SparklineChartCanvas(
     points: List<Double>,
@@ -194,8 +453,8 @@ fun SparklineChartCanvas(
         modifier = modifier
             .fillMaxWidth()
             .height(74.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.03f))
+            .clip(RoundedCornerShape(14.dp))
+            .background(ObsidianSurface)
             .padding(horizontal = 8.dp, vertical = 10.dp),
     ) {
         val minVal = points.minOrNull() ?: 0.0
@@ -220,46 +479,46 @@ fun SparklineChartCanvas(
             if (idx == points.lastIndex) {
                 fillPath.lineTo(x, size.height)
                 fillPath.close()
-                drawCircle(color = lineColor, radius = 5.5f, center = Offset(x, y))
+                drawCircle(color = lineColor, radius = 5f, center = Offset(x, y))
             }
         }
         drawPath(
             path = fillPath,
             brush = Brush.verticalGradient(
-                colors = listOf(lineColor.copy(alpha = 0.28f), Color.Transparent),
+                colors = listOf(lineColor.copy(alpha = 0.24f), Color.Transparent),
             ),
         )
         drawPath(
             path = linePath,
             color = lineColor,
-            style = Stroke(width = 3.5f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            style = Stroke(width = 3f, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
     }
 }
 
 @Composable
-fun PulsingNfcRadarRing(modifier: Modifier = Modifier, size: Dp = 148.dp) {
+fun PulsingNfcRadarRing(modifier: Modifier = Modifier, size: Dp = 110.dp) {
     val transition = rememberInfiniteTransition(label = "nfc-radar")
     val scale by transition.animateFloat(
         initialValue = 0.55f,
         targetValue = 1.05f,
-        animationSpec = infiniteRepeatable(tween(1700), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(1800), RepeatMode.Restart),
         label = "radar-scale",
     )
     val alpha by transition.animateFloat(
-        initialValue = 0.55f,
+        initialValue = 0.45f,
         targetValue = 0f,
-        animationSpec = infiniteRepeatable(tween(1700), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(1800), RepeatMode.Restart),
         label = "radar-alpha",
     )
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.size(size)) {
             val c = center
-            drawCircle(color = SolanaEmerald.copy(alpha = alpha), radius = (size.toPx() / 2f) * scale, style = Stroke(width = 3f))
-            drawCircle(color = SolanaEmerald.copy(alpha = 0.25f), radius = size.toPx() * 0.32f, style = Stroke(width = 2f))
-            drawCircle(color = SolanaEmerald.copy(alpha = 0.12f), radius = size.toPx() * 0.45f, style = Stroke(width = 2f))
-            drawCircle(color = SolanaEmerald, radius = 10f, center = c)
-            drawCircle(color = Color.White, radius = 4f, center = c)
+            drawCircle(color = SolanaEmerald.copy(alpha = alpha), radius = (size.toPx() / 2f) * scale, style = Stroke(width = 2.5f))
+            drawCircle(color = SolanaEmerald.copy(alpha = 0.2f), radius = size.toPx() * 0.32f, style = Stroke(width = 1.5f))
+            drawCircle(color = SolanaEmerald.copy(alpha = 0.1f), radius = size.toPx() * 0.45f, style = Stroke(width = 1.5f))
+            drawCircle(color = SolanaEmerald, radius = 8f, center = c)
+            drawCircle(color = Color.White, radius = 3.5f, center = c)
         }
     }
 }
@@ -271,13 +530,23 @@ fun RowLabelValue(label: String, value: String, valueColor: Color = TextPrimary)
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = TextSecondary, fontSize = 13.sp)
+        Text(
+            label,
+            color = TextSecondary,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Spacer(Modifier.width(12.dp))
         Text(
             value,
             color = valueColor,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             style = TextStyle(fontFeatureSettings = "tnum"),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

@@ -6,10 +6,8 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,14 +30,14 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,19 +62,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.soltag_seeker.MainViewModel
-import com.soltag_seeker.domain.RegionalCultureEngine
 import com.soltag_seeker.domain.SocialLoanEngine
 import com.soltag_seeker.domain.SolTagEngine
 import com.soltag_seeker.domain.UiStrings
 import com.soltag_seeker.hardware.DeviceHardwareManager
-import com.soltag_seeker.ui.components.CoinGeckoAttributionPill
 import com.soltag_seeker.ui.components.GlassCard
+import com.soltag_seeker.ui.components.LuxuryPillChip
+import com.soltag_seeker.ui.components.LuxurySegmentedControl
 import com.soltag_seeker.ui.components.RowLabelValue
 import com.soltag_seeker.ui.theme.Amber
+import com.soltag_seeker.ui.theme.CarbonElevated
 import com.soltag_seeker.ui.theme.CoinGeckoLime
-import com.soltag_seeker.ui.theme.Crimson
 import com.soltag_seeker.ui.theme.GlassBorder
+import com.soltag_seeker.ui.theme.HairlineDivider
 import com.soltag_seeker.ui.theme.Obsidian
+import com.soltag_seeker.ui.theme.ObsidianSurface
 import com.soltag_seeker.ui.theme.SkyCyan
 import com.soltag_seeker.ui.theme.SolanaEmerald
 import com.soltag_seeker.ui.theme.SolanaPurple
@@ -86,12 +87,7 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * Tab 3 — P2P Social Lending & Installments (Lend / Borrow with Friends & Family).
- * - Custom principal in any of 26 CoinGecko currencies
- * - Custom interest rate (0% free / family / Syariah, or any custom %)
- * - Monthly, Weekly, OR Flexible (no time lock — pay anytime!)
- * - Bidirectional QR Contract Handshake: show QR to be scanned OR scan counterparty's QR
- * - Persistent on-device ledger: track remaining installments, pay 1x, pay custom flexible amount, OR Pay Off Full (LUNAS)!
+ * Tab 3 — P2P Social Lending & Installments (Luxury Minimalist Revolut-Grade Redesign).
  */
 @Composable
 fun SocialLendScreen(
@@ -154,10 +150,10 @@ fun SocialLendScreen(
             .fillMaxSize()
             .background(Obsidian)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // ---- Header + Scan Contract QR Shortcut ----
+        // ---- Clean Header + Scan QR Action ----
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -165,24 +161,30 @@ fun SocialLendScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(strings.lendTitle, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(strings.lendSubtitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("Friends & family • 0% or custom interest", style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1)
             }
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(
+            Surface(
                 onClick = {
                     hardware.vibrateTick()
                     viewModel.selectTab(0)
                 },
                 shape = RoundedCornerShape(999.dp),
-                border = BorderStroke(1.dp, SolanaEmerald),
+                color = CarbonElevated,
+                border = BorderStroke(0.75.dp, SolanaEmerald.copy(alpha = 0.5f)),
             ) {
-                Icon(Icons.Filled.QrCodeScanner, contentDescription = null, tint = SolanaEmerald, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Scan QR", color = SolanaEmerald, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.QrCodeScanner, contentDescription = null, tint = SolanaEmerald, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Scan QR", color = SolanaEmerald, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
 
-        // ---- Pending Scanned Counterparty Loan Agreement Card ----
+        // ---- Pending Scanned Counterparty Loan Agreement ----
         state.pendingScannedLoanQr?.let { scanned ->
             val preview = SocialLoanEngine.calculateTerms(
                 scanned.principalFiat,
@@ -192,211 +194,190 @@ fun SocialLendScreen(
             )
             val myRoleLabel = if (scanned.scannerRole == SocialLoanEngine.LoanRole.LENDER) strings.roleLend else strings.roleBorrow
             GlassCard {
-                Text(
-                    "SCANNED LOAN AGREEMENT • $myRoleLabel",
-                    color = CoinGeckoLime,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                )
-                Spacer(Modifier.height(6.dp))
+                Text("SCANNED AGREEMENT • $myRoleLabel", color = SolanaEmerald, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 0.8.sp)
+                Spacer(Modifier.height(8.dp))
                 RowLabelValue("Counterparty", "${scanned.creatorName} (${SolTagEngine.shortAddress(scanned.creatorWallet)})")
-                Spacer(Modifier.height(4.dp))
-                RowLabelValue("Principal", SolTagEngine.formatFiat(preview.principalFiat, scanned.currency))
-                Spacer(Modifier.height(4.dp))
-                RowLabelValue("Interest (${preview.interestPercent}%)", SolTagEngine.formatFiat(preview.totalInterestFiat, scanned.currency))
                 Spacer(Modifier.height(4.dp))
                 RowLabelValue("Total Repayable", SolTagEngine.formatFiat(preview.totalRepayableFiat, scanned.currency), valueColor = SolanaEmerald)
                 Spacer(Modifier.height(4.dp))
-                RowLabelValue("Installment Plan", "${preview.installmentCount}x ${scanned.scheduleType.label} (${SolTagEngine.formatFiat(preview.perInstallmentFiat, scanned.currency)})")
-                Spacer(Modifier.height(10.dp))
+                RowLabelValue("Plan", "${preview.installmentCount}x ${scanned.scheduleType.label} (${preview.interestPercent}%)")
+                Spacer(Modifier.height(12.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (scanned.scannerRole == SocialLoanEngine.LoanRole.LENDER) {
                         Button(
-                            onClick = {
-                                if (state.address == null) onConnectWallet()
-                                else onAcceptScannedLoan(scanned, true)
-                            },
-                            modifier = Modifier.weight(1f),
+                            onClick = { if (state.address == null) onConnectWallet() else onAcceptScannedLoan(scanned, true) },
+                            modifier = Modifier.weight(1f).height(44.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = SolanaEmerald, contentColor = Obsidian),
-                            shape = RoundedCornerShape(10.dp),
-                        ) { Text("Fund SOL & Start", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1) }
+                            shape = RoundedCornerShape(12.dp),
+                        ) { Text("Fund SOL", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                     }
                     OutlinedButton(
                         onClick = { onAcceptScannedLoan(scanned, false) },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, SkyCyan),
-                    ) { Text("Accept & Track", color = SkyCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1) }
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(0.75.dp, GlassBorder),
+                    ) { Text("Accept", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp) }
                 }
-                Spacer(Modifier.height(4.dp))
-                OutlinedButton(
-                    onClick = { viewModel.dismissScannedLoanQr() },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                ) { Text(strings.cancelLabel, color = TextMuted, fontSize = 11.sp) }
             }
         }
 
-        // ---- Create New P2P Loan / Borrow Agreement (Scan or Be Scanned) ----
+        // ---- Create Agreement Card ----
         GlassCard {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = role == SocialLoanEngine.LoanRole.LENDER,
-                    onClick = {
-                        hardware.vibrateTick()
-                        role = SocialLoanEngine.LoanRole.LENDER
-                    },
-                    label = { Text(strings.roleLend, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1) },
-                    modifier = Modifier.weight(1f),
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = SolanaPurple,
-                        selectedLabelColor = Color.White,
-                        containerColor = Color.White.copy(alpha = 0.05f),
-                        labelColor = TextPrimary,
-                    ),
-                )
-                FilterChip(
-                    selected = role == SocialLoanEngine.LoanRole.BORROWER,
-                    onClick = {
-                        hardware.vibrateTick()
-                        role = SocialLoanEngine.LoanRole.BORROWER
-                    },
-                    label = { Text(strings.roleBorrow, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1) },
-                    modifier = Modifier.weight(1f),
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = SolanaEmerald,
-                        selectedLabelColor = Obsidian,
-                        containerColor = Color.White.copy(alpha = 0.05f),
-                        labelColor = TextPrimary,
-                    ),
-                )
-            }
-            Spacer(Modifier.height(8.dp))
+            LuxurySegmentedControl(
+                options = listOf(strings.roleLend, strings.roleBorrow),
+                selectedIndex = if (role == SocialLoanEngine.LoanRole.LENDER) 0 else 1,
+                onSelect = { idx ->
+                    hardware.vibrateTick()
+                    role = if (idx == 0) SocialLoanEngine.LoanRole.LENDER else SocialLoanEngine.LoanRole.BORROWER
+                },
+            )
+            Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 value = counterpartyName,
                 onValueChange = { counterpartyName = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(if (role == SocialLoanEngine.LoanRole.LENDER) "Borrower name (Friend / Family)" else "Lender name (Friend / Family)") },
+                label = { Text(if (role == SocialLoanEngine.LoanRole.LENDER) "Borrower name" else "Lender name") },
                 singleLine = true,
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = SolanaEmerald,
+                    unfocusedBorderColor = GlassBorder,
+                ),
             )
-            Spacer(Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = principalInput,
                     onValueChange = { raw -> if (raw.all { it.isDigit() || it == '.' } && raw.length <= 12) principalInput = raw },
-                    modifier = Modifier.weight(1.4f),
+                    modifier = Modifier.weight(1.45f),
                     label = { Text("Amount (${state.activeFiat})") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = SolanaEmerald, unfocusedBorderColor = GlassBorder),
                 )
                 OutlinedTextField(
                     value = interestInput,
                     onValueChange = { raw -> if (raw.all { it.isDigit() || it == '.' } && raw.length <= 6) interestInput = raw },
-                    modifier = Modifier.weight(0.8f),
-                    label = { Text("Interest %") },
+                    modifier = Modifier.weight(0.85f),
+                    label = { Text("Int. %") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = SolanaEmerald, unfocusedBorderColor = GlassBorder),
                 )
             }
-            Spacer(Modifier.height(6.dp))
-            // Quick Interest Presets (0% Interest-Free, 2%, 5%, 10%)
+
+            Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 listOf("0" to "0% Free", "2" to "2%", "5" to "5%", "10" to "10%").forEach { (valStr, lbl) ->
-                    FilterChip(
+                    LuxuryPillChip(
+                        label = lbl,
                         selected = interestInput == valStr,
                         onClick = { hardware.vibrateTick(); interestInput = valStr },
-                        label = { Text(lbl, fontSize = 11.sp, maxLines = 1) },
                     )
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            // Schedule Picker: Monthly / Weekly / Flexible (No Time Lock)
+
+            Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 SocialLoanEngine.ScheduleType.entries.forEach { sched ->
-                    FilterChip(
+                    LuxuryPillChip(
+                        label = sched.label,
                         selected = scheduleType == sched,
                         onClick = { hardware.vibrateTick(); scheduleType = sched },
-                        label = { Text(sched.label, fontSize = 11.sp, maxLines = 1) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = SkyCyan,
-                            selectedLabelColor = Obsidian,
-                            containerColor = Color.White.copy(alpha = 0.05f),
-                            labelColor = TextPrimary,
-                        ),
                     )
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            // Installment count chips (1x - 12x)
+
+            Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 listOf(1, 2, 3, 4, 6, 12).forEach { n ->
-                    FilterChip(
+                    LuxuryPillChip(
+                        label = "${n}x",
                         selected = installmentCount == n,
                         onClick = { hardware.vibrateTick(); installmentCount = n },
-                        label = { Text("${n}x", fontSize = 11.sp, maxLines = 1) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = SolanaPurple,
-                            selectedLabelColor = Color.White,
-                            containerColor = Color.White.copy(alpha = 0.05f),
-                            labelColor = TextPrimary,
-                        ),
                     )
                 }
             }
 
-            // Live Terms Summary (Fiat + CoinGecko SOL Equivalent)
-            Spacer(Modifier.height(8.dp))
+            // Spacious 2-Column Terms Summary (ZERO overlapping or wrapped values!)
+            Spacer(Modifier.height(12.dp))
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = Color.White.copy(alpha = 0.04f),
+                shape = RoundedCornerShape(14.dp),
+                color = ObsidianSurface,
+                border = BorderStroke(0.75.dp, HairlineDivider),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        RowLabelValue(
-                            "Total Repayable (${terms.interestPercent}% int.)",
-                            SolTagEngine.formatFiat(terms.totalRepayableFiat, state.activeFiat),
-                            valueColor = SolanaEmerald,
-                        )
-                        val perInstSol = if (solPrice > 0) terms.perInstallmentFiat / solPrice else 0.0
-                        RowLabelValue(
-                            "Per Installment (${terms.installmentCount}x ${scheduleType.label})",
-                            SolTagEngine.formatFiat(terms.perInstallmentFiat, state.activeFiat) +
-                                if (perInstSol > 0) " (≈ ${"%.4f".format(Locale.US, perInstSol)} SOL)" else "",
-                            valueColor = CoinGeckoLime,
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Total (${terms.interestPercent}% int.)", color = TextMuted, fontSize = 10.sp)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                SolTagEngine.formatFiat(terms.totalRepayableFiat, state.activeFiat),
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                                maxLines = 1,
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                            val perInstSol = if (solPrice > 0) terms.perInstallmentFiat / solPrice else 0.0
+                            Text("Per ${terms.installmentCount}x (${scheduleType.label.substringBefore(" ")})", color = TextMuted, fontSize = 10.sp)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                SolTagEngine.formatFiat(terms.perInstallmentFiat, state.activeFiat),
+                                color = SolanaEmerald,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                                maxLines = 1,
+                            )
+                            if (perInstSol > 0) {
+                                Text(
+                                    "≈ ${"%.4f".format(Locale.US, perInstSol)} SOL",
+                                    color = CoinGeckoLime,
+                                    fontSize = 10.sp,
+                                    style = TextStyle(fontFeatureSettings = "tnum"),
+                                )
+                            }
+                        }
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+            Spacer(Modifier.height(12.dp))
+            // Crisp Non-Truncating Action Buttons
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
                     onClick = {
                         hardware.vibrateTick()
                         draftLoanId = UUID.randomUUID().toString().take(8)
                         showContractQr = !showContractQr
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).height(46.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = SolanaEmerald, contentColor = Obsidian),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                 ) {
                     Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (showContractQr) "Hide QR" else "Show Loan QR", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                    Spacer(Modifier.width(5.dp))
+                    Text(if (showContractQr) "Hide QR" else "Show QR", fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
                 }
-                OutlinedButton(
+                Surface(
                     onClick = {
                         if (principal > 0) {
                             hardware.vibrateSuccess()
@@ -415,34 +396,29 @@ fun SocialLendScreen(
                             showContractQr = false
                         }
                     },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, SolanaPurple),
-                ) { Text("Save Agreement", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1) }
+                    modifier = Modifier.weight(1f).height(46.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = CarbonElevated,
+                    border = BorderStroke(0.75.dp, GlassBorder),
+                ) {
+                    Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Save Loan", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
+                    }
+                }
             }
 
-            // Scannable Loan Contract QR (So Friend/Family Scans OUR Phone!)
             if (showContractQr && contractQrBitmap != null) {
-                Spacer(Modifier.height(10.dp))
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        "Ask counterparty to scan this QR with SolTag to accept & execute",
-                        color = CoinGeckoLime,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = HairlineDivider, thickness = 0.75.dp)
+                Spacer(Modifier.height(12.dp))
+                Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Let counterparty scan this QR with SolTag", color = TextSecondary, fontSize = 11.sp)
                     Spacer(Modifier.height(8.dp))
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Image(
                             bitmap = contractQrBitmap.asImageBitmap(),
                             contentDescription = "Loan Agreement QR",
-                            modifier = Modifier
-                                .size(184.dp)
-                                .background(Color.White, RoundedCornerShape(12.dp))
-                                .padding(8.dp),
+                            modifier = Modifier.size(180.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).padding(10.dp),
                         )
                     }
                     Spacer(Modifier.height(8.dp))
@@ -452,37 +428,27 @@ fun SocialLendScreen(
                                 type = "text/plain"
                                 putExtra(
                                     Intent.EXTRA_TEXT,
-                                    "SolTag P2P Loan Agreement (${SolTagEngine.formatFiat(terms.principalFiat, state.activeFiat)}, ${terms.interestPercent}% interest, ${terms.installmentCount}x ${scheduleType.label})\nShare this text to SolTag to accept:\n$contractQrPayload",
+                                    "SolTag Loan Agreement (${SolTagEngine.formatFiat(terms.principalFiat, state.activeFiat)}, ${terms.interestPercent}%, ${terms.installmentCount}x ${scheduleType.label})\n$contractQrPayload",
                                 )
                             }
                             context.startActivity(Intent.createChooser(shareIntent, "Share Loan Agreement"))
                         },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(0.75.dp, GlassBorder),
                     ) {
-                        Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Share Agreement Text", fontSize = 12.sp)
+                        Icon(Icons.Filled.Share, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Share Agreement", color = TextPrimary, fontSize = 12.sp)
                     }
                 }
             }
         }
 
-        state.message?.let { Text(it, color = SolanaEmerald, fontSize = 12.sp) }
-
-        // ---- Persistent Active & Paid-Off Loans Ledger ----
-        Text(
-            "My Agreements (${state.loans.size})",
-            color = TextPrimary,
-            fontWeight = FontWeight.Bold,
-            fontSize = 14.sp,
-        )
+        // ---- Persistent Ledger ----
+        Text("Agreements (${state.loans.size})", color = TextSecondary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, letterSpacing = 0.4.sp)
         if (state.loans.isEmpty()) {
             GlassCard {
-                Text(
-                    "No active loans yet. Create an agreement above (Show Loan QR) or scan a friend's QR to start tracking installments.",
-                    color = TextSecondary,
-                    fontSize = 12.sp,
-                )
+                Text("No active agreements yet. Show a Loan QR or scan a friend's QR to start.", color = TextMuted, fontSize = 12.sp)
             }
         } else {
             state.loans.forEach { loan ->
@@ -497,27 +463,15 @@ fun SocialLendScreen(
                     },
                     onRemind = {
                         hardware.vibrateTick()
-                        val msg = "Reminder: ${loan.counterpartyName} • Next due ${SolTagEngine.formatFiat(loan.nextDueFiat, loan.currency)} (${loan.remainingInstallments}x left)"
+                        val msg = "Loan Reminder: ${loan.counterpartyName} • Next ${SolTagEngine.formatFiat(loan.nextDueFiat, loan.currency)}"
                         hardware.showAlertNotification("SolTag Loan Reminder", msg, targetTab = 2)
                         viewModel.setAlertMessage(msg)
                     },
-                    onDelete = {
-                        hardware.vibrateTick()
-                        viewModel.deleteLoan(loan.id)
-                    },
+                    onDelete = { hardware.vibrateTick(); viewModel.deleteLoan(loan.id) },
                 )
             }
         }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CoinGeckoAttributionPill()
-            Text("P2P • Installments • Solana", color = TextMuted, fontSize = 11.sp)
-        }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
     }
 }
 
@@ -544,7 +498,7 @@ private fun LoanLedgerCard(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = (if (isLender) SolanaPurple else SolanaEmerald).copy(alpha = 0.2f),
+                    color = (if (isLender) SolanaPurple else SolanaEmerald).copy(alpha = 0.16f),
                 ) {
                     Text(
                         if (isLender) strings.roleLend else strings.roleBorrow,
@@ -555,58 +509,53 @@ private fun LoanLedgerCard(
                     )
                 }
                 if (isPaidOff) {
-                    Surface(shape = RoundedCornerShape(999.dp), color = CoinGeckoLime.copy(alpha = 0.2f)) {
+                    Surface(shape = RoundedCornerShape(999.dp), color = CoinGeckoLime.copy(alpha = 0.16f)) {
                         Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = CoinGeckoLime, modifier = Modifier.size(12.dp))
+                            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = CoinGeckoLime, modifier = Modifier.size(11.dp))
                             Spacer(Modifier.width(3.dp))
-                            Text("PAID OFF / LUNAS", color = CoinGeckoLime, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("PAID OFF", color = CoinGeckoLime, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
             Row {
                 if (!isPaidOff) {
-                    IconButton(onClick = onRemind, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Filled.Notifications, contentDescription = "Remind", tint = Amber, modifier = Modifier.size(16.dp))
+                    IconButton(onClick = onRemind, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Filled.Notifications, contentDescription = "Remind", tint = TextSecondary, modifier = Modifier.size(16.dp))
                     }
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
+                IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
                     Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = TextMuted, modifier = Modifier.size(16.dp))
                 }
             }
         }
 
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
-            "${loan.counterpartyName} • ${loan.scheduleType.label} (${loan.interestPercent}% int.)",
+            "${loan.counterpartyName} • ${loan.scheduleType.label} (${loan.interestPercent}%)",
             color = TextPrimary,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             fontSize = 14.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         LinearProgressIndicator(
             progress = { loan.progressFraction },
-            modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(999.dp)),
+            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
             color = if (isPaidOff) CoinGeckoLime else SolanaEmerald,
             trackColor = Color.White.copy(alpha = 0.08f),
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                RowLabelValue("Total (+ Interest)", SolTagEngine.formatFiat(loan.totalRepayableFiat, loan.currency))
-                RowLabelValue(
-                    "Paid (${loan.installmentsPaid}/${loan.installmentCount})",
-                    SolTagEngine.formatFiat(loan.paidFiat, loan.currency),
-                    valueColor = CoinGeckoLime,
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                RowLabelValue("Paid (${loan.installmentsPaid}/${loan.installmentCount})", SolTagEngine.formatFiat(loan.paidFiat, loan.currency), valueColor = CoinGeckoLime)
                 val remSol = if (solPriceInLoanFiat > 0) loan.remainingFiat / solPriceInLoanFiat else 0.0
                 RowLabelValue(
-                    "Remaining (${loan.remainingInstallments}x left)",
+                    "Remaining (${loan.remainingInstallments}x)",
                     SolTagEngine.formatFiat(loan.remainingFiat, loan.currency) +
                         if (remSol > 0 && !isPaidOff) " (≈ ${"%.4f".format(Locale.US, remSol)} SOL)" else "",
-                    valueColor = if (isPaidOff) CoinGeckoLime else Amber,
+                    valueColor = if (isPaidOff) CoinGeckoLime else TextPrimary,
                 )
             }
         }
@@ -623,10 +572,11 @@ private fun LoanLedgerCard(
                         value = customPayInput,
                         onValueChange = { raw -> if (raw.all { it.isDigit() || it == '.' } && raw.length <= 12) customPayInput = raw },
                         modifier = Modifier.weight(1f),
-                        label = { Text("Flexible pay (${loan.currency})") },
+                        label = { Text("Custom amount (${loan.currency})") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = SolanaEmerald, unfocusedBorderColor = GlassBorder),
                     )
                     Button(
                         onClick = {
@@ -637,7 +587,7 @@ private fun LoanLedgerCard(
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = SkyCyan, contentColor = Obsidian),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
                     ) { Text("Pay", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                 }
             }
@@ -645,38 +595,33 @@ private fun LoanLedgerCard(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { onPayInstallment(null, false, walletConnected) },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).height(42.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = SolanaEmerald, contentColor = Obsidian),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text(
-                        "${strings.payInstallmentCta} (${SolTagEngine.formatFiat(loan.nextDueFiat, loan.currency)})",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Text(strings.payInstallmentCta, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 OutlinedButton(
                     onClick = { onPayInstallment(null, true, walletConnected) },
-                    modifier = Modifier.weight(0.85f),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, CoinGeckoLime),
+                    modifier = Modifier.weight(0.85f).height(42.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(0.75.dp, CoinGeckoLime.copy(alpha = 0.6f)),
                 ) {
-                    Text(strings.payOffFullCta, color = CoinGeckoLime, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1)
+                    Text(strings.payOffFullCta, color = CoinGeckoLime, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
                 }
             }
         }
 
         if (loan.payments.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
-            Text("Payment History (${loan.payments.size})", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            HorizontalDivider(color = HairlineDivider, thickness = 0.5.dp)
+            Spacer(Modifier.height(6.dp))
             loan.payments.takeLast(3).reversed().forEach { rec ->
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Text(
                         "• ${SolTagEngine.formatFiat(rec.amountFiat, loan.currency)} — ${rec.note}" +
                             (rec.txSignature?.let { " (${SolTagEngine.shortAddress(it)})" } ?: ""),
-                        color = TextSecondary,
+                        color = TextMuted,
                         fontSize = 10.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

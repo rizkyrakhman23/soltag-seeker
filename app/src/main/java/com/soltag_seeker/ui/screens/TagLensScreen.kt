@@ -22,8 +22,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,7 +44,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Image
@@ -54,6 +56,7 @@ import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -69,7 +72,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
@@ -95,13 +100,17 @@ import com.soltag_seeker.domain.SocialLoanEngine
 import com.soltag_seeker.domain.SolTagEngine
 import com.soltag_seeker.domain.UiStrings
 import com.soltag_seeker.hardware.DeviceHardwareManager
+import com.soltag_seeker.ui.components.CurrencyPickerBottomSheet
 import com.soltag_seeker.ui.components.GlassCard
 import com.soltag_seeker.ui.components.LiveBadge
 import com.soltag_seeker.ui.theme.Amber
+import com.soltag_seeker.ui.theme.CarbonElevated
 import com.soltag_seeker.ui.theme.CoinGeckoLime
 import com.soltag_seeker.ui.theme.Crimson
 import com.soltag_seeker.ui.theme.GlassBorder
+import com.soltag_seeker.ui.theme.HairlineDivider
 import com.soltag_seeker.ui.theme.Obsidian
+import com.soltag_seeker.ui.theme.ObsidianSurface
 import com.soltag_seeker.ui.theme.SkyCyan
 import com.soltag_seeker.ui.theme.SolanaEmerald
 import com.soltag_seeker.ui.theme.SolanaPurple
@@ -114,11 +123,11 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Tab 1 — TagLens v2.0 (100% Real-World Phone Lens & Online Shopping Companion).
+ * Tab 1 — TagLens (Luxury Minimalist Optical Lens & Online Shopping Companion).
+ * - Precision 4-corner L-bracket viewfinder
  * - Live CameraX (1280x720) alternating-frame ML Kit OCR + ALL-FORMAT Barcode/QR
- * - Recognizes 11 Global Payment QR Rails (QRIS, Pix, UPI, SEPA, PayNow, PromptPay, DuitNow, FPS, JPQR, VietQR, QR Ph + Solana Pay)
- * - Pick ANY Marketplace / Receipt Screenshot from gallery OR share directly from Shopee, Tokopedia, Amazon, TikTok Shop, App Store, Google Play
- * - Live CoinGecko Spot conversion into SOL, USDC, JUP, xStocks (NVDAx/TSLAx) AND Gold (XAU) + Zero-Markup FX savings
+ * - 11 Global Payment QR Rails + P2P Loan QR + Marketplace Screenshot OCR
+ * - Live CoinGecko Spot conversion into SOL, USDC, JUP, xStocks (NVDAx/TSLAx) & Gold (XAU)
  */
 @Composable
 fun TagLensScreen(
@@ -138,6 +147,7 @@ fun TagLensScreen(
     }
     var cameraOpen by remember { mutableStateOf(false) }
     var torchOn by remember { mutableStateOf(false) }
+    var currencySheetOpen by remember { mutableStateOf(false) }
     var liveOcrPreview by remember { mutableStateOf<String?>(null) }
     var lastBarcodeText by remember { mutableStateOf<String?>(null) }
 
@@ -187,9 +197,10 @@ fun TagLensScreen(
             .fillMaxSize()
             .background(Obsidian)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // ---- Minimalist Header + 1-Tap Currency Pill ----
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -197,50 +208,47 @@ fun TagLensScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(strings.lensTitle, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(strings.lensSubtitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${activeProfile.flag} ${activeProfile.code} • ${state.cultureSourceLabel}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable {
+                        hardware.vibrateTick()
+                        currencySheetOpen = true
+                    },
+                )
             }
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(
+            Surface(
                 onClick = {
                     hardware.vibrateTick()
-                    if (cameraOpen) {
-                        cameraOpen = false
-                        torchOn = false
-                    } else if (hasCameraPermission) {
-                        if (state.ocrLocked) viewModel.toggleOcrLock()
-                        cameraOpen = true
-                    } else {
-                        permissionLauncher.launch(Manifest.permission.CAMERA)
-                    }
+                    currencySheetOpen = true
                 },
                 shape = RoundedCornerShape(999.dp),
-                border = BorderStroke(1.dp, if (cameraOpen) Crimson else SolanaEmerald),
+                color = CarbonElevated,
+                border = BorderStroke(0.75.dp, GlassBorder),
             ) {
-                Icon(
-                    if (cameraOpen) Icons.Filled.Close else Icons.Filled.Videocam,
-                    contentDescription = null,
-                    tint = if (cameraOpen) Crimson else SolanaEmerald,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    if (cameraOpen) strings.closeCamera else strings.openCamera,
-                    color = if (cameraOpen) Crimson else SolanaEmerald,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("${activeProfile.flag} ${activeProfile.code}", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(2.dp))
+                    Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(15.dp))
+                }
             }
         }
 
-        // ---- Camera Viewfinder (Open on demand, explicit Close & Flash controls) ----
+        // ---- Precision Camera Viewfinder (Open on demand) ----
         if (cameraOpen && hasCameraPermission) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(276.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .border(1.dp, if (state.ocrLocked) SolanaPurple else SolanaEmerald, RoundedCornerShape(18.dp))
+                    .height(292.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .border(0.75.dp, if (state.ocrLocked) SolanaPurple else GlassBorder, RoundedCornerShape(22.dp))
                     .background(Color.Black),
                 contentAlignment = Alignment.Center,
             ) {
@@ -313,34 +321,23 @@ fun TagLensScreen(
                 )
             }
         } else {
-            // Real 2-Action Card: Live Camera Scan + Pick Shopping / Receipt Screenshot (zero dummy presets!)
+            // Sleek Matte Launch Dock (Camera + Marketplace Screenshot)
             GlassCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.DocumentScanner, contentDescription = null, tint = SolanaEmerald, modifier = Modifier.size(30.dp))
-                    Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "${activeProfile.flag} ${activeProfile.code} • ${state.cultureSourceLabel}",
-                            color = TextPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            "11 Global QR Rails • 26 Currencies • Gold (XAU) • xStocks",
-                            color = TextSecondary,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Text("Optical Lens", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Spacer(Modifier.height(2.dp))
+                        Text("Receipts, price tags, 11 global QR rails & shopping screenshots.", color = TextSecondary, fontSize = 12.sp)
                     }
+                    Spacer(Modifier.width(8.dp))
+                    LiveBadge(state.market?.isLive == true, compact = true)
                 }
-                Spacer(Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(Modifier.height(14.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         onClick = {
                             hardware.vibrateTick()
@@ -351,62 +348,61 @@ fun TagLensScreen(
                                 permissionLauncher.launch(Manifest.permission.CAMERA)
                             }
                         },
-                        modifier = Modifier.weight(1f).height(44.dp),
+                        modifier = Modifier.weight(1f).height(46.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = SolanaEmerald, contentColor = Obsidian),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                     ) {
-                        Icon(Icons.Filled.QrCodeScanner, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(strings.scanAction, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
                     }
-                    OutlinedButton(
+                    Surface(
                         onClick = {
                             hardware.vibrateTick()
                             screenshotPickerLauncher.launch("image/*")
                         },
-                        modifier = Modifier.weight(1f).height(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, SkyCyan.copy(alpha = 0.7f)),
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        color = CarbonElevated,
+                        border = BorderStroke(0.75.dp, GlassBorder),
                     ) {
-                        Icon(Icons.Filled.Image, contentDescription = null, tint = SkyCyan, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(strings.pickScreenshot, color = SkyCyan, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Filled.Image, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(strings.pickScreenshot, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
         }
 
-        // Detected Marketplace Card (Shopee, Tokopedia, Amazon, TikTok Shop, Apple, Google Play, etc.)
+        // Detected Marketplace Card (Shopee, Tokopedia, Amazon, TikTok Shop, Apple, Google Play)
         state.lastMarketplace?.let { mk ->
             GlassCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Filled.ShoppingBag, contentDescription = null, tint = SkyCyan, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Column {
-                            Text(
-                                "${mk.platformName} • ${mk.countryCode} (${mk.inferredCurrency})",
-                                color = TextPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                if (mk.detectedPrice != null) "Price extracted on-device via SolTag OCR/Parser"
-                                else "Marketplace detected — enter price in Split tab",
-                                color = TextSecondary,
-                                fontSize = 11.sp,
-                            )
-                        }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.ShoppingBag, contentDescription = null, tint = SolanaEmerald, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "${mk.platformName} • ${mk.countryCode} (${mk.inferredCurrency})",
+                            color = TextPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            if (mk.detectedPrice != null) "Price read on-device" else "Enter exact item price in Pay/QR",
+                            color = TextSecondary,
+                            fontSize = 11.sp,
+                        )
                     }
                 }
                 if (mk.voucherRailLabel != null && mk.voucherRailUrl != null) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     OutlinedButton(
                         onClick = {
                             hardware.vibrateTick()
@@ -414,11 +410,11 @@ fun TagLensScreen(
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(mk.voucherRailUrl)))
                             }
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, CoinGeckoLime.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth().height(42.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(0.75.dp, CoinGeckoLime.copy(alpha = 0.5f)),
                     ) {
-                        Icon(Icons.Filled.OpenInNew, contentDescription = null, tint = CoinGeckoLime, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Filled.OpenInNew, contentDescription = null, tint = CoinGeckoLime, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(mk.voucherRailLabel, color = CoinGeckoLime, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -426,30 +422,24 @@ fun TagLensScreen(
             }
         }
 
-        // Detected raw barcode pill
+        // Detected non-payment barcode pill
         lastBarcodeText?.let { code ->
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = SkyCyan.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, SkyCyan.copy(alpha = 0.4f)),
+                shape = RoundedCornerShape(14.dp),
+                color = CarbonElevated,
+                border = BorderStroke(0.75.dp, GlassBorder),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Filled.QrCodeScanner, contentDescription = null, tint = SkyCyan, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.QrCodeScanner, contentDescription = null, tint = SolanaEmerald, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(8.dp))
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                            Text(
-                                code,
-                                color = TextPrimary,
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Text(code, color = TextPrimary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Surface(onClick = { lastBarcodeText = null }, color = Color.Transparent) {
@@ -459,128 +449,113 @@ fun TagLensScreen(
             }
         }
 
-        // ---- Live CoinGecko Purchasing Power Card (Crypto + xStocks + Gold XAU + FX Savings) ----
+        // ---- Live CoinGecko Purchasing Power Ledger ----
         GlassCard {
             if (tag == null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(strings.readyToScanTitle, color = SolanaEmerald, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(3.dp))
-                        Text(strings.readyToScanHint, color = TextSecondary, fontSize = 12.sp)
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    LiveBadge(state.market?.isLive == true)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(strings.readyToScanTitle, color = SolanaEmerald, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Text(strings.readyToScanHint, color = TextSecondary, fontSize = 12.sp, lineHeight = 18.sp)
                 }
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.Top,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         val headerBadge = when {
                             state.lastGlobalQr != null -> "${state.lastGlobalQr!!.railName.uppercase(Locale.US)} • NET"
-                            state.lastMarketplace != null -> "${state.lastMarketplace!!.platformName.uppercase(Locale.US)} • SHARE"
-                            state.ocrLocked -> "LOCKED TAG"
-                            else -> "LIVE OCR TAG"
+                            state.lastMarketplace != null -> "${state.lastMarketplace!!.platformName.uppercase(Locale.US)}"
+                            state.ocrLocked -> "LOCKED"
+                            else -> "LIVE OCR"
                         }
                         Text(
                             headerBadge,
-                            color = if (state.ocrLocked) SolanaPurple else SolanaEmerald,
+                            color = SolanaEmerald,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
+                        Spacer(Modifier.height(2.dp))
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             Text(
                                 SolTagEngine.formatFiat(tag.amount, tag.currency),
-                                style = MaterialTheme.typography.headlineMedium,
+                                style = MaterialTheme.typography.displaySmall,
                                 color = TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Text(
-                            state.lastGlobalQr?.let { "${it.merchantName} (${it.merchantCity})" }
-                                ?: "Matched: ${tag.rawMatch}",
+                            state.lastGlobalQr?.let { "${it.merchantName} • ${it.merchantCity}" } ?: tag.rawMatch,
                             color = TextMuted,
                             fontSize = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        LiveBadge(state.market?.isLive == true)
-                        Surface(
-                            onClick = {
-                                hardware.vibrateTick()
-                                viewModel.clearDetectedTag()
-                                lastBarcodeText = null
-                                liveOcrPreview = null
-                            },
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color.White.copy(alpha = 0.06f),
-                        ) {
-                            Text(strings.clearLabel, color = TextMuted, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
-                        }
+                    Surface(
+                        onClick = {
+                            hardware.vibrateTick()
+                            viewModel.clearDetectedTag()
+                            lastBarcodeText = null
+                            liveOcrPreview = null
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        color = CarbonElevated,
+                        border = BorderStroke(0.75.dp, GlassBorder),
+                    ) {
+                        Text(strings.clearLabel, color = TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = HairlineDivider, thickness = 0.75.dp)
+                Spacer(Modifier.height(8.dp))
+
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         powerItems.forEach { item ->
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        item.symbol,
-                                        color = if (item.isStock) SkyCyan else TextPrimary,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                    )
+                                    Text(item.symbol, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        if (item.isStock) "${item.label} (RWA)" else item.label,
+                                        if (item.isStock) "${item.label} • RWA" else item.label,
                                         color = TextMuted,
                                         fontSize = 11.sp,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                                 Text(
                                     if (item.isStock) "${SolTagEngine.formatCrypto(item.amount, item.symbol)} sh"
                                     else "${SolTagEngine.formatCrypto(item.amount, item.symbol)} ${item.symbol}",
-                                    color = if (item.isStock) CoinGeckoLime else SolanaEmerald,
-                                    fontWeight = FontWeight.Bold,
+                                    color = if (item.symbol == "SOL") SolanaEmerald else TextPrimary,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontSize = 14.sp,
                                     style = TextStyle(fontFeatureSettings = "tnum"),
                                 )
                             }
                         }
-                        // Live Gold (XAU) Benchmark from CoinGecko API
                         goldParity?.let { gold ->
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("XAU", color = Amber, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Text("XAU", color = Amber, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Gold Spot (CoinGecko)", color = TextMuted, fontSize = 11.sp)
+                                    Text("Gold Spot", color = TextMuted, fontSize = 11.sp)
                                 }
                                 Text(
                                     "${"%.3f".format(Locale.US, gold.grams)} g (${"%.4f".format(Locale.US, gold.troyOz)} oz)",
                                     color = Amber,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp,
                                     style = TextStyle(fontFeatureSettings = "tnum"),
                                 )
@@ -589,26 +564,26 @@ fun TagLensScreen(
                     }
                 }
 
-                // Zero-Markup CoinGecko FX Savings + 24h SOL Purchasing Power Signal
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(12.dp))
                 val fxSave = SolTagEngine.formatFiat(tag.amount * 0.035, tag.currency)
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = CoinGeckoLime.copy(alpha = 0.09f),
+                    shape = RoundedCornerShape(12.dp),
+                    color = ObsidianSurface,
+                    border = BorderStroke(0.75.dp, HairlineDivider),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             "${strings.fxSavingsPrefix} $fxSave",
                             color = CoinGeckoLime,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                         )
                         solChange24h?.let { chg ->
                             Text(
-                                "SOL 24h: ${"%+.2f%%".format(Locale.US, chg)} — " +
-                                    if (chg >= 0) "Your SOL buys more today." else "USDC preserves purchasing power today.",
-                                color = TextSecondary,
+                                "SOL 24h ${"%+.2f%%".format(Locale.US, chg)} • " +
+                                    if (chg >= 0) "Higher SOL purchasing power today" else "USDC keeps fiat parity today",
+                                color = TextMuted,
                                 fontSize = 10.sp,
                             )
                         }
@@ -617,11 +592,7 @@ fun TagLensScreen(
             }
         }
 
-        state.message?.let { msg ->
-            Text(msg, color = Amber, fontSize = 12.sp)
-        }
-
-        // ---- Primary Thumb-Zone CTA ----
+        // ---- Primary CTA ----
         Button(
             onClick = {
                 hardware.vibrateSuccess()
@@ -631,16 +602,28 @@ fun TagLensScreen(
             },
             modifier = Modifier.fillMaxWidth().height(52.dp),
             colors = ButtonDefaults.buttonColors(containerColor = SolanaEmerald, contentColor = Obsidian),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(16.dp),
         ) {
             Text(strings.sendToSplitCta, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(6.dp))
-            Icon(Icons.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(Icons.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(17.dp))
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
+    }
+
+    if (currencySheetOpen) {
+        CurrencyPickerBottomSheet(
+            activeCurrency = state.activeFiat,
+            onSelect = { code ->
+                hardware.vibrateTick()
+                viewModel.selectCurrency(code, "Manual ($code)", resetAmount = false)
+            },
+            onDismiss = { currencySheetOpen = false },
+        )
     }
 }
 
+/** Precision 4-corner L-bracket optical viewfinder (Leica / Apple Camera inspired). */
 @Composable
 private fun TagLensOverlay(
     detectedLabel: String?,
@@ -655,66 +638,81 @@ private fun TagLensOverlay(
     val y by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2000), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(2100), RepeatMode.Reverse),
         label = "ocr-y",
     )
+    val reticleColor = if (isLocked) SolanaPurple else SolanaEmerald
+
     Box(modifier = Modifier.fillMaxSize().padding(14.dp)) {
+        // Precision L-Bracket reticles drawn cleanly on Canvas
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val len = 24.dp.toPx()
+            val stroke = 2.5.dp.toPx()
+            val w = size.width
+            val h = size.height
+            // Top-Left
+            drawLine(reticleColor, Offset(0f, len), Offset(0f, 0f), stroke, StrokeCap.Round)
+            drawLine(reticleColor, Offset(0f, 0f), Offset(len, 0f), stroke, StrokeCap.Round)
+            // Bottom-Left
+            drawLine(reticleColor, Offset(0f, h - len), Offset(0f, h), stroke, StrokeCap.Round)
+            drawLine(reticleColor, Offset(0f, h), Offset(len, h), stroke, StrokeCap.Round)
+            // Bottom-Right
+            drawLine(reticleColor, Offset(w, h - len), Offset(w, h), stroke, StrokeCap.Round)
+            drawLine(reticleColor, Offset(w - len, h), Offset(w, h), stroke, StrokeCap.Round)
+        }
+
         if (!isLocked) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.dp)
-                    .offset(y = (205 * y).dp)
-                    .background(SolanaEmerald.copy(alpha = 0.8f)),
+                    .height(1.5.dp)
+                    .offset(y = (220 * y).dp)
+                    .background(SolanaEmerald.copy(alpha = 0.75f)),
             )
         }
-        val bColor = if (isLocked) SolanaPurple else SolanaEmerald
-        val br = Modifier.size(22.dp)
-        Box(br.align(Alignment.TopStart).border(3.dp, bColor, RoundedCornerShape(topStart = 10.dp)))
-        Box(br.align(Alignment.BottomStart).border(3.dp, bColor, RoundedCornerShape(bottomStart = 10.dp)))
-        Box(br.align(Alignment.BottomEnd).border(3.dp, bColor, RoundedCornerShape(bottomEnd = 10.dp)))
 
+        // Top-right frosted controls
         Row(
             modifier = Modifier.align(Alignment.TopEnd),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Surface(
                 onClick = onToggleTorch,
                 shape = RoundedCornerShape(999.dp),
-                color = Obsidian.copy(alpha = 0.82f),
-                border = BorderStroke(1.dp, if (torchOn) Amber else GlassBorder),
+                color = Obsidian.copy(alpha = 0.78f),
+                border = BorderStroke(0.75.dp, if (torchOn) Amber else Color.White.copy(alpha = 0.2f)),
             ) {
                 Icon(
                     if (torchOn) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
                     contentDescription = "Flash",
                     tint = if (torchOn) Amber else TextPrimary,
-                    modifier = Modifier.padding(7.dp).size(18.dp),
+                    modifier = Modifier.padding(8.dp).size(17.dp),
                 )
             }
             Surface(
                 onClick = onCloseCamera,
                 shape = RoundedCornerShape(999.dp),
-                color = Obsidian.copy(alpha = 0.85f),
-                border = BorderStroke(1.dp, Crimson),
+                color = Obsidian.copy(alpha = 0.78f),
+                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.2f)),
             ) {
                 Icon(
                     Icons.Filled.Close,
                     contentDescription = "Close Camera",
-                    tint = Crimson,
-                    modifier = Modifier.padding(7.dp).size(18.dp),
+                    tint = TextPrimary,
+                    modifier = Modifier.padding(8.dp).size(17.dp),
                 )
             }
         }
 
         Column(
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             if (!liveSnippet.isNullOrBlank()) {
                 Surface(shape = RoundedCornerShape(8.dp), color = Obsidian.copy(alpha = 0.78f)) {
                     Text(
-                        "Reading: $liveSnippet",
+                        liveSnippet,
                         color = Amber,
                         fontSize = 10.sp,
                         maxLines = 1,
@@ -728,7 +726,7 @@ private fun TagLensOverlay(
                     onClick = onToggleLock,
                     shape = RoundedCornerShape(999.dp),
                     color = Obsidian.copy(alpha = 0.88f),
-                    border = BorderStroke(1.dp, bColor),
+                    border = BorderStroke(1.dp, reticleColor),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -737,12 +735,12 @@ private fun TagLensOverlay(
                         Icon(
                             if (isLocked) Icons.Filled.Lock else Icons.Filled.LockOpen,
                             contentDescription = "Lock OCR",
-                            tint = bColor,
-                            modifier = Modifier.size(14.dp),
+                            tint = reticleColor,
+                            modifier = Modifier.size(13.dp),
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            "$detectedLabel • ${if (isLocked) "Tap Resume" else "Tap Freeze"}",
+                            "$detectedLabel • ${if (isLocked) "Resume" else "Freeze"}",
                             color = TextPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -753,16 +751,16 @@ private fun TagLensOverlay(
             } else {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = Obsidian.copy(alpha = 0.82f),
-                    border = BorderStroke(1.dp, GlassBorder),
+                    color = Obsidian.copy(alpha = 0.78f),
+                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
                 ) {
                     Text(
-                        "Aim at receipt, price tag, QRIS / UPI / Pix / SEPA, or Solana QR",
+                        "Receipt • Price Tag • QRIS / UPI / Pix / SEPA • Loan QR",
                         color = TextSecondary,
                         fontSize = 10.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                     )
                 }
             }
