@@ -413,6 +413,21 @@ class SolTagEngineTest {
         assertTrue(engine.verifyPin("258046", salt1, hash1))
         assertFalse(engine.verifyPin("000000", salt1, hash1))
         assertFalse(engine.verifyPin("258046", null, hash1))
+
+        // Step-Up Transaction Gate & 3-Minute Reminder Policy
+        assertEquals(180_000L, engine.IN_APP_REMINDER_INTERVAL_MS)
+        assertEquals(
+            engine.CrucialActionDecision.REQUIRE_STEP_UP_PIN,
+            engine.evaluateCrucialActionGate(pinEnabled = true, nudgeDismissedThisSession = true),
+        )
+        assertEquals(
+            engine.CrucialActionDecision.OFFER_PRE_TX_NUDGE,
+            engine.evaluateCrucialActionGate(pinEnabled = false, nudgeDismissedThisSession = false),
+        )
+        assertEquals(
+            engine.CrucialActionDecision.ALLOW_DIRECT,
+            engine.evaluateCrucialActionGate(pinEnabled = false, nudgeDismissedThisSession = true),
+        )
     }
 
     private fun hexToBytes(hex: String): ByteArray =

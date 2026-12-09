@@ -15,8 +15,27 @@ import java.security.SecureRandom
 object PinSecurityEngine {
 
     const val PIN_LENGTH = 6
+    const val IN_APP_REMINDER_INTERVAL_MS = 180_000L // 3 minutes active-session nudge when PIN is OFF
     private const val HASH_ROUNDS = 10_000
     private val secureRandom = SecureRandom()
+
+    enum class CrucialActionDecision {
+        /** User has 6-Digit PIN enabled -> MUST verify PIN before executing action (Step-Up Auth). */
+        REQUIRE_STEP_UP_PIN,
+        /** PIN is OFF & user hasn't dismissed nudge yet -> offer polite 1-tap Enable PIN / Continue Once sheet. */
+        OFFER_PRE_TX_NUDGE,
+        /** PIN is OFF & user already chose Continue Once this session -> execute immediately without friction. */
+        ALLOW_DIRECT,
+    }
+
+    fun evaluateCrucialActionGate(
+        pinEnabled: Boolean,
+        nudgeDismissedThisSession: Boolean,
+    ): CrucialActionDecision = when {
+        pinEnabled -> CrucialActionDecision.REQUIRE_STEP_UP_PIN
+        !nudgeDismissedThisSession -> CrucialActionDecision.OFFER_PRE_TX_NUDGE
+        else -> CrucialActionDecision.ALLOW_DIRECT
+    }
 
     fun isValidPin(pin: String): Boolean =
         pin.length == PIN_LENGTH && pin.all { it in '0'..'9' }

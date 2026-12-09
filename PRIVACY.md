@@ -26,8 +26,9 @@ SolTag is built from the ground up on **non-custodial, privacy-first, on-device 
 - The proxy caches public market responses for 25–60 seconds and does **not** log user wallet addresses, personal identities, or IP-linked browsing profiles.
 - On-chain balance lookups, mint/freeze authority checks, and blockhash queries connect directly to public Solana RPC nodes (`api.devnet.solana.com` / `api.mainnet-beta.solana.com`).
 
-## 5. Local Storage Only
+## 5. Local Storage & Optional 6-Digit Security PIN
 - User preferences (language, dark/light/auto theme, currency, privacy balance mask) and P2P Social Lending records are stored **exclusively on your device** in Android private `SharedPreferences`. Uninstalling the app permanently erases all local records.
+- If you opt in to SolTag's **6-Digit Security PIN** (for app unlock and Step-Up authorization before transfers, pass funding, loan actions, and signing), your PIN is hashed locally using a **128-bit random salt + 10,000-round SHA-256**. No plaintext PIN is ever stored or transmitted.
 
 ## 6. No Ads, No Trackers, No Third-Party Analytics SDKs
 - SolTag contains **zero advertising SDKs**, **zero behavioral trackers**, and **zero telemetry SDKs**.

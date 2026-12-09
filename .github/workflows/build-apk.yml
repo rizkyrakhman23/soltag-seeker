@@ -43,20 +43,20 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Rename APK for release
-        run: cp app/build/outputs/apk/debug/app-debug.apk SolTag-v2.5.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk SolTag-v2.6.apk
 
       - name: Publish GitHub Release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.5.${{ github.run_number }}
-          name: SolTag v2.5.${{ github.run_number }}
-          files: SolTag-v2.5.apk
+          tag_name: v2.6.${{ github.run_number }}
+          name: SolTag v2.6.${{ github.run_number }}
+          files: SolTag-v2.6.apk
           body: |
-            **SolTag v2.5 — Every Price. Every Rail. One Tap.**
+            **SolTag v2.6 — Every Price. Every Rail. One Tap.**
             - **Zero-Key CoinGecko Analyst Pro Proxy** (`https://soltag-proxy.indo-otoai.workers.dev`) — 26 fiat currencies + Gold `XAU`, Solana xStocks, and exclusive on-chain **GT Trust Score, Total Holders, Top-10 Concentration & Honeypot Security** in Token X-Ray
-            - **Instant Native Branded Launch Screen** across Android 8–16 (zero black flash, zero double splash)
-            - **Optional 6-Digit PIN App Lock** in Settings (default OFF for instant judge review; salted 10,000-round SHA-256)
+            - **Full Native Branded Launch Bumper** across Android 8–16 (Logo + SolTag + tagline + CoinGecko pill from millisecond 0; zero black screen)
+            - **Fintech 2-Layer 6-Digit PIN Security** (default OFF for instant review): salted 10,000-round SHA-256 App Lock + **Step-Up Transaction PIN** before every crucial action (transfers, pass funding, P2P loans, signing, disconnect) + non-blocking **3-Minute In-App Security Reminder** & Pre-Transaction Nudge
             - **Dark / Light / Auto Day-Night Theme**, Global Balance Strip + Privacy Eye Toggle, 11 Global QR Rails, 16 Languages (incl. RTL Arabic), Atomic Direct-to-Server Tip & P2P Social Lending
             - Attribution: **Data by CoinGecko API** • Security: Zero API keys bundled in this APK
         env:

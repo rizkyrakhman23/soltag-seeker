@@ -83,6 +83,7 @@ fun SocialLendScreen(
     strings: UiStrings,
     onAcceptScannedLoan: (SocialLoanEngine.ParsedLoanQr, Boolean) -> Unit,
     onPayLoan: (loanId: String, customFiat: Double?, fullPayoff: Boolean, onChain: Boolean) -> Unit,
+    onDeleteLoan: (loanId: String) -> Unit = { viewModel.deleteLoan(it) },
     onConnectWallet: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -456,7 +457,7 @@ fun SocialLendScreen(
                         hardware.showAlertNotification("SolTag Loan Reminder", msg, targetTab = 2)
                         viewModel.setAlertMessage(msg)
                     },
-                    onDelete = { hardware.vibrateTick(); viewModel.deleteLoan(loan.id) },
+                    onDelete = { hardware.vibrateTick(); onDeleteLoan(loan.id) },
                 )
             }
         }

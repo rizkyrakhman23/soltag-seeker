@@ -85,17 +85,20 @@ import com.solanamobile.seekerconnect.compose.SeekerConnectDialogs
 import com.soltag_seeker.domain.AppLanguage
 import com.soltag_seeker.domain.AppThemeMode
 import com.soltag_seeker.domain.GlobalLocalization
+import com.soltag_seeker.domain.PinSecurityEngine
 import com.soltag_seeker.domain.RegionalCultureEngine
 import com.soltag_seeker.domain.SolTagEngine
 import com.soltag_seeker.domain.UiStrings
 import com.soltag_seeker.hardware.DeviceHardwareManager
 import com.soltag_seeker.ui.components.CoinGeckoAttributionPill
 import com.soltag_seeker.ui.components.CurrencyPickerBottomSheet
+import com.soltag_seeker.ui.components.FloatingPinSecurityBanner
 import com.soltag_seeker.ui.components.FloatingStatusToast
 import com.soltag_seeker.ui.components.LuxuryPillChip
 import com.soltag_seeker.ui.components.LuxurySegmentedControl
 import com.soltag_seeker.ui.components.PinFlowMode
 import com.soltag_seeker.ui.components.PinLockOverlay
+import com.soltag_seeker.ui.components.PreTransactionPinNudgeSheet
 import com.soltag_seeker.ui.components.SolTagBrandMark
 import com.soltag_seeker.ui.screens.NfcSplitPayScreen
 import com.soltag_seeker.ui.screens.SocialLendScreen
@@ -148,10 +151,56 @@ class MainActivity : ComponentActivity() {
 
                 var settingsOpen by remember { mutableStateOf(false) }
                 var pinFlowMode by remember { mutableStateOf<PinFlowMode?>(null) }
+                var pendingCrucialLabel by remember { mutableStateOf<String?>(null) }
+                var pendingCrucialAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+                var preTxNudgeOpen by remember { mutableStateOf(false) }
+                var preTxNudgeDismissedThisSession by remember { mutableStateOf(false) }
+                var show3MinReminderBanner by remember { mutableStateOf(false) }
+                var reminderSnoozedThisSession by remember { mutableStateOf(false) }
                 var currencySheetOpen by remember { mutableStateOf(false) }
                 var advancedApiOpen by remember { mutableStateOf(false) }
                 var proxyUrl by remember { mutableStateOf(viewModel.customBaseUrl() ?: "") }
                 var apiKey by remember { mutableStateOf("") }
+
+                // Unified Step-Up PIN Security Gate for ALL crucial actions
+                fun runCrucialAction(label: String, action: () -> Unit) {
+                    when (
+                        PinSecurityEngine.evaluateCrucialActionGate(
+                            pinEnabled = state.pinEnabled,
+                            nudgeDismissedThisSession = preTxNudgeDismissedThisSession,
+                        )
+                    ) {
+                        PinSecurityEngine.CrucialActionDecision.REQUIRE_STEP_UP_PIN -> {
+                            pendingCrucialLabel = label
+                            pendingCrucialAction = action
+                            pinFlowMode = PinFlowMode.AUTHORIZE_ACTION
+                        }
+                        PinSecurityEngine.CrucialActionDecision.OFFER_PRE_TX_NUDGE -> {
+                            pendingCrucialLabel = label
+                            pendingCrucialAction = action
+                            preTxNudgeOpen = true
+                        }
+                        PinSecurityEngine.CrucialActionDecision.ALLOW_DIRECT -> {
+                            action()
+                        }
+                    }
+                }
+
+                // Non-blocking 3-Minute In-App Security Reminder while PIN is OFF
+                LaunchedEffect(state.pinEnabled, reminderSnoozedThisSession) {
+                    if (state.pinEnabled || reminderSnoozedThisSession) {
+                        show3MinReminderBanner = false
+                        return@LaunchedEffect
+                    }
+                    while (!state.pinEnabled && !reminderSnoozedThisSession) {
+                        delay(PinSecurityEngine.IN_APP_REMINDER_INTERVAL_MS)
+                        if (!state.pinEnabled && !reminderSnoozedThisSession && pinFlowMode == null && !preTxNudgeOpen) {
+                            show3MinReminderBanner = true
+                            delay(12_000) // Auto-hide politely after 12s if user is busy scanning
+                            show3MinReminderBanner = false
+                        }
+                    }
+                }
 
                 LaunchedEffect(state.message) {
                     if (!state.message.isNullOrBlank()) {
@@ -258,20 +307,35 @@ class MainActivity : ComponentActivity() {
                                         viewModel = viewModel,
                                         strings = strings,
                                         onExecuteAtomicSol = { recipient, billSol, tipSol, serverAddr, uri, fiatLabel ->
-                                            viewModel.executeAtomicSolanaTransfer(
-                                                host = this@MainActivity,
-                                                primaryRecipient = recipient,
-                                                billSol = billSol,
-                                                tipSol = tipSol,
-                                                serverTipRecipient = serverAddr,
-                                                fallbackReceiptUri = uri,
-                                                fiatLabel = fiatLabel,
-                                            )
+                                            val totalSol = billSol + tipSol
+                                            runCrucialAction(
+                                                "Transfer ${"%.4f".format(Locale.US, totalSol)} SOL ($fiatLabel)",
+                                            ) {
+                                                viewModel.executeAtomicSolanaTransfer(
+                                                    host = this@MainActivity,
+                                                    primaryRecipient = recipient,
+                                                    billSol = billSol,
+                                                    tipSol = tipSol,
+                                                    serverTipRecipient = serverAddr,
+                                                    fallbackReceiptUri = uri,
+                                                    fiatLabel = fiatLabel,
+                                                )
+                                            }
                                         },
-                                        onFundTipPass = { viewModel.fundTipPassOnlyOnChain(this@MainActivity) },
-                                        onFundPayTransferPass = { viewModel.fundPayTransferPassOnChain(this@MainActivity) },
+                                        onFundTipPass = {
+                                            runCrucialAction("Fund Digital Cash Tip Pass") {
+                                                viewModel.fundTipPassOnlyOnChain(this@MainActivity)
+                                            }
+                                        },
+                                        onFundPayTransferPass = {
+                                            runCrucialAction("Fund Pay / Transfer QR Pass") {
+                                                viewModel.fundPayTransferPassOnChain(this@MainActivity)
+                                            }
+                                        },
                                         onSignSplitPayment = { uri, label, ways ->
-                                            viewModel.signSplitPayIntent(this@MainActivity, uri, label, ways)
+                                            runCrucialAction("Sign Split Receipt ($label)") {
+                                                viewModel.signSplitPayIntent(this@MainActivity, uri, label, ways)
+                                            }
                                         },
                                         onConnectWallet = { viewModel.connect(this@MainActivity) },
                                     )
@@ -279,25 +343,55 @@ class MainActivity : ComponentActivity() {
                                         viewModel = viewModel,
                                         strings = strings,
                                         onAcceptScannedLoan = { parsed, fundOnChain ->
-                                            viewModel.acceptScannedLoanQr(this@MainActivity, parsed, fundOnChain)
+                                            val actionTitle = if (fundOnChain) {
+                                                "Fund P2P Loan (${SolTagEngine.formatFiat(parsed.principalFiat, parsed.currency)})"
+                                            } else {
+                                                "Accept P2P Loan Contract"
+                                            }
+                                            runCrucialAction(actionTitle) {
+                                                viewModel.acceptScannedLoanQr(this@MainActivity, parsed, fundOnChain)
+                                            }
                                         },
                                         onPayLoan = { loanId, customFiat, fullPayoff, onChain ->
-                                            viewModel.payLoanInstallment(this@MainActivity, loanId, customFiat, fullPayoff, onChain)
+                                            val label = when {
+                                                fullPayoff && onChain -> "Full Loan Payoff On-Chain (LUNAS)"
+                                                fullPayoff -> "Mark Loan Paid Off (LUNAS)"
+                                                onChain -> "Pay Loan Installment On-Chain"
+                                                else -> "Record Loan Installment"
+                                            }
+                                            runCrucialAction(label) {
+                                                viewModel.payLoanInstallment(this@MainActivity, loanId, customFiat, fullPayoff, onChain)
+                                            }
+                                        },
+                                        onDeleteLoan = { loanId ->
+                                            runCrucialAction("Delete P2P Loan Record") {
+                                                viewModel.deleteLoan(loanId)
+                                            }
                                         },
                                         onConnectWallet = { viewModel.connect(this@MainActivity) },
                                     )
                                     3 -> XRayRadarScreen(
                                         viewModel = viewModel,
                                         onSignAudit = { audit, score ->
-                                            viewModel.signAuditReceipt(this@MainActivity, audit, score)
+                                            runCrucialAction("Sign X-Ray Receipt (${audit.symbol})") {
+                                                viewModel.signAuditReceipt(this@MainActivity, audit, score)
+                                            }
                                         },
                                         onConnectWallet = { viewModel.connect(this@MainActivity) },
                                     )
                                     else -> WalletSeekerScreen(
                                         viewModel = viewModel,
                                         onConnect = { viewModel.connect(this@MainActivity) },
-                                        onSignMessage = { msg -> viewModel.signMessage(this@MainActivity, msg) },
-                                        onDisconnect = { viewModel.disconnect() },
+                                        onSignMessage = { msg ->
+                                            runCrucialAction("Sign Wallet Message") {
+                                                viewModel.signMessage(this@MainActivity, msg)
+                                            }
+                                        },
+                                        onDisconnect = {
+                                            runCrucialAction("Disconnect Wallet") {
+                                                viewModel.disconnect()
+                                            }
+                                        },
                                     )
                                 }
                             }
@@ -328,7 +422,26 @@ class MainActivity : ComponentActivity() {
                                 .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
                         )
 
-                        // Optional 6-Digit PIN Lock Overlay (Default OFF on fresh install)
+                        // Non-blocking 3-Minute In-App PIN Security Reminder Banner
+                        FloatingPinSecurityBanner(
+                            visible = show3MinReminderBanner && !state.pinEnabled,
+                            onSetPin = {
+                                hardware.vibrateTick()
+                                show3MinReminderBanner = false
+                                pinFlowMode = PinFlowMode.SETUP_CREATE
+                            },
+                            onSnooze = {
+                                hardware.vibrateTick()
+                                show3MinReminderBanner = false
+                                reminderSnoozedThisSession = true
+                            },
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .statusBarsPadding()
+                                .padding(horizontal = 14.dp, vertical = 56.dp),
+                        )
+
+                        // Optional 6-Digit PIN Lock & Step-Up Authorization Overlay (Default OFF on fresh install)
                         val activePinMode = when {
                             state.pinEnabled && state.isAppLocked -> PinFlowMode.UNLOCK
                             else -> pinFlowMode
@@ -336,17 +449,34 @@ class MainActivity : ComponentActivity() {
                         if (activePinMode != null) {
                             PinLockOverlay(
                                 mode = activePinMode,
+                                actionLabel = if (activePinMode == PinFlowMode.AUTHORIZE_ACTION) pendingCrucialLabel else null,
                                 onVerifyExistingPin = { viewModel.verifyPin(it) },
                                 onPinUnlocked = { viewModel.unlockApp() },
+                                onActionAuthorized = {
+                                    val actionToRun = pendingCrucialAction
+                                    pinFlowMode = null
+                                    pendingCrucialAction = null
+                                    pendingCrucialLabel = null
+                                    actionToRun?.invoke()
+                                },
                                 onPinConfigured = { newPin ->
                                     viewModel.enablePin(newPin)
+                                    show3MinReminderBanner = false
+                                    val actionToRun = pendingCrucialAction
                                     pinFlowMode = null
+                                    pendingCrucialAction = null
+                                    pendingCrucialLabel = null
+                                    actionToRun?.invoke()
                                 },
                                 onPinDisabled = {
                                     viewModel.disablePin()
                                     pinFlowMode = null
                                 },
-                                onCancel = if (activePinMode == PinFlowMode.UNLOCK) null else ({ pinFlowMode = null }),
+                                onCancel = if (activePinMode == PinFlowMode.UNLOCK) null else ({
+                                    pinFlowMode = null
+                                    pendingCrucialAction = null
+                                    pendingCrucialLabel = null
+                                }),
                                 onHapticTick = { hardware.vibrateTick() },
                                 onHapticSuccess = { hardware.vibrateSuccess() },
                                 onHapticError = { hardware.vibrateDanger() },
@@ -355,6 +485,33 @@ class MainActivity : ComponentActivity() {
                     }
 
                     SeekerConnectDialogs(viewModel.dialogs)
+
+                    // ---- Contextual Pre-Transaction Security Nudge (1x per session if PIN is OFF) ----
+                    if (preTxNudgeOpen && pendingCrucialLabel != null) {
+                        PreTransactionPinNudgeSheet(
+                            actionLabel = pendingCrucialLabel!!,
+                            onEnablePinThenContinue = {
+                                hardware.vibrateTick()
+                                preTxNudgeOpen = false
+                                show3MinReminderBanner = false
+                                pinFlowMode = PinFlowMode.SETUP_CREATE
+                            },
+                            onContinueWithoutPin = {
+                                hardware.vibrateTick()
+                                preTxNudgeOpen = false
+                                preTxNudgeDismissedThisSession = true
+                                val actionToRun = pendingCrucialAction
+                                pendingCrucialAction = null
+                                pendingCrucialLabel = null
+                                actionToRun?.invoke()
+                            },
+                            onDismiss = {
+                                preTxNudgeOpen = false
+                                pendingCrucialAction = null
+                                pendingCrucialLabel = null
+                            },
+                        )
+                    }
 
                     // ---- Luxury Settings Bottom Sheet: Dark/Light/Auto + 16 Languages + 26 Currencies + Dev API ----
                     if (settingsOpen) {
