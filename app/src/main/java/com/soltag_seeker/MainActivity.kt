@@ -60,6 +60,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.solanamobile.seekerconnect.compose.SeekerConnectDialogs
 import com.soltag_seeker.hardware.DeviceHardwareManager
 import com.soltag_seeker.ui.components.CoinGeckoAttributionPill
+import com.soltag_seeker.ui.components.SolTagBrandMark
+import com.soltag_seeker.ui.components.SolTagSplashBumper
 import com.soltag_seeker.ui.screens.NfcSplitPayScreen
 import com.soltag_seeker.ui.screens.TagLensScreen
 import com.soltag_seeker.ui.screens.WalletSeekerScreen
@@ -93,6 +95,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             SoltagSeekerTheme {
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
+                var showSplashBumper by remember { mutableStateOf(true) }
                 var settingsOpen by remember { mutableStateOf(false) }
                 var proxyUrl by remember { mutableStateOf(viewModel.customBaseUrl() ?: "") }
                 var apiKey by remember { mutableStateOf("") }
@@ -118,12 +121,13 @@ class MainActivity : ComponentActivity() {
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.weight(1f),
                             ) {
+                                SolTagBrandMark(size = 28.dp)
                                 Text(
                                     "SolTag",
-                                    fontSize = 19.sp,
+                                    fontSize = 18.sp,
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -192,6 +196,17 @@ class MainActivity : ComponentActivity() {
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
                             .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                    )
+
+                    // Cinematic 60fps Launch Bumper on app startup (tap anywhere to skip)
+                    SolTagSplashBumper(
+                        visible = showSplashBumper,
+                        onFinished = {
+                            if (showSplashBumper) {
+                                hardware.vibrateTick()
+                                showSplashBumper = false
+                            }
+                        },
                     )
                 }
 
