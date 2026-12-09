@@ -62,6 +62,7 @@ dependencies {
     implementation(libs.google.mlkit.text.recognition)
     implementation(libs.zxing.core)
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303")
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

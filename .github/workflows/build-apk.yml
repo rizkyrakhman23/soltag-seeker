@@ -43,20 +43,21 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Rename APK for release
-        run: cp app/build/outputs/apk/debug/app-debug.apk SolTag-v2.3.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk SolTag-v2.5.apk
 
       - name: Publish GitHub Release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.3.${{ github.run_number }}
-          name: SolTag v2.3.${{ github.run_number }}
-          files: SolTag-v2.3.apk
+          tag_name: v2.5.${{ github.run_number }}
+          name: SolTag v2.5.${{ github.run_number }}
+          files: SolTag-v2.5.apk
           body: |
-            **SolTag v2.3 — Every Price. Every Rail. One Tap.**
-            - True Dynamic Theme Engine: **Dark (Matte Obsidian) | Light (Pearl White Daylight) | Auto (Day/Night 06:00–18:00)** with adaptive Android status/nav bar contrast
-            - **Global Live Balance Strip + Privacy Eye Toggle (👁️ / 🙈)** synced with Metal Wallet Card
-            - **MWA 2.0 Multi-Wallet clarity** (Seeker, Phantom, Solflare, Backpack) + Honest Licensed Off-Ramp Bridges (Transak Bank/Card & Bitrefill Shop Vouchers)
+            **SolTag v2.5 — Every Price. Every Rail. One Tap.**
+            - **Zero-Key CoinGecko Analyst Pro Proxy** (`https://soltag-proxy.indo-otoai.workers.dev`) — 26 fiat currencies + Gold `XAU`, Solana xStocks, and exclusive on-chain **GT Trust Score, Total Holders, Top-10 Concentration & Honeypot Security** in Token X-Ray
+            - **Instant Native Branded Launch Screen** across Android 8–16 (zero black flash, zero double splash)
+            - **Optional 6-Digit PIN App Lock** in Settings (default OFF for instant judge review; salted 10,000-round SHA-256)
+            - **Dark / Light / Auto Day-Night Theme**, Global Balance Strip + Privacy Eye Toggle, 11 Global QR Rails, 16 Languages (incl. RTL Arabic), Atomic Direct-to-Server Tip & P2P Social Lending
             - Attribution: **Data by CoinGecko API** • Security: Zero API keys bundled in this APK
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
