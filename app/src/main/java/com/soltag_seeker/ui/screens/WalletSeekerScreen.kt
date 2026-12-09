@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Handshake
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
@@ -62,12 +63,15 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.solanamobile.seekerconnect.compose.SeekerConnectButton
 import com.soltag_seeker.MainViewModel
+import com.soltag_seeker.data.TransactionRecord
+import com.soltag_seeker.data.TxCategory
 import com.soltag_seeker.domain.SolTagEngine
 import com.soltag_seeker.hardware.DeviceHardwareManager
 import com.soltag_seeker.hardware.rememberTiltOffset
@@ -294,12 +298,84 @@ fun WalletSeekerScreen(
             }
         }
 
-        state.lastSignature?.let { sig ->
-            GlassCard(padding = 14.dp) {
-                Text("Last Verified Signature", color = c.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(4.dp))
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Text(sig, color = c.accent, fontSize = 11.sp)
+        // ---- Persistent On-Device Transaction History (Recent Activity) ----
+        var showAllHistory by remember { mutableStateOf(false) }
+        GlassCard(padding = 14.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.History, contentDescription = null, tint = c.accent, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Recent Activity (${state.txHistory.size})",
+                        color = c.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                    )
+                }
+                if (state.txHistory.isNotEmpty()) {
+                    Text(
+                        "Clear",
+                        color = c.textMuted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable {
+                                hardware.vibrateTick()
+                                viewModel.clearTxHistory()
+                            }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            if (state.txHistory.isEmpty()) {
+                Text(
+                    "No transactions yet. Transfers, funded passes, P2P loan payments, and signed receipts are logged automatically on-device.",
+                    color = c.textMuted,
+                    fontSize = 11.sp,
+                )
+            } else {
+                val visibleList = if (showAllHistory) state.txHistory else state.txHistory.take(4)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    visibleList.forEachIndexed { idx, rec ->
+                        TransactionHistoryRow(
+                            rec = rec,
+                            balanceHidden = state.balanceHidden,
+                            onTap = {
+                                hardware.vibrateTick()
+                                val url = rec.explorerUrl()
+                                if (url != null) {
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                                } else if (!rec.signature.isNullOrBlank()) {
+                                    clipboard.setText(AnnotatedString(rec.signature))
+                                    viewModel.setAlertMessage("Signature copied: ${SolTagEngine.shortAddress(rec.signature)}")
+                                }
+                            },
+                        )
+                        if (idx < visibleList.lastIndex) {
+                            HorizontalDivider(color = c.divider, thickness = 0.5.dp)
+                        }
+                    }
+                }
+                if (state.txHistory.size > 4) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (showAllHistory) "Show less" else "Show all ${state.txHistory.size} records",
+                        color = c.accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clickable {
+                                hardware.vibrateTick()
+                                showAllHistory = !showAllHistory
+                            }
+                            .padding(vertical = 2.dp),
+                    )
                 }
             }
         }
@@ -451,5 +527,87 @@ private fun QuickCircleAction(icon: ImageVector, label: String, onClick: () -> U
         }
         Spacer(Modifier.height(5.dp))
         Text(label, color = c.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun TransactionHistoryRow(
+    rec: TransactionRecord,
+    balanceHidden: Boolean,
+    onTap: () -> Unit,
+) {
+    val c = LocalSolTagColors.current
+    val badgeColor = when (rec.category) {
+        TxCategory.TRANSFER -> c.accent
+        TxCategory.TIP_PASS -> c.lime
+        TxCategory.PAY_PASS -> c.amber
+        TxCategory.LOAN -> c.cyan
+        TxCategory.SIGN -> c.purple
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(enabled = !rec.signature.isNullOrBlank()) { onTap() }
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = badgeColor.copy(alpha = 0.14f),
+                    border = BorderStroke(0.5.dp, badgeColor.copy(alpha = 0.35f)),
+                ) {
+                    Text(
+                        rec.category.badge,
+                        color = badgeColor,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                Text(
+                    rec.title,
+                    color = c.textPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(3.dp))
+            Text(
+                "${rec.formattedTime()}  •  ${rec.subtitle}",
+                color = c.textMuted,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Text(
+                    if (balanceHidden && rec.category != TxCategory.SIGN) "••••••" else rec.fiatLabel,
+                    color = c.textPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                )
+                rec.solAmount?.let { sol ->
+                    Text(
+                        if (balanceHidden) "•••• SOL" else "${"%.4f".format(Locale.US, sol)} SOL",
+                        color = badgeColor,
+                        fontSize = 10.sp,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                    )
+                }
+                if (rec.isOnChainTx && !rec.signature.isNullOrBlank()) {
+                    Text("Solscan ↗", color = c.accent, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
     }
 }

@@ -449,6 +449,45 @@ class SolTagEngineTest {
         assertFalse(parsed.keyExposedToClient)
     }
 
+    // ------------------------------------------------------------------
+    // 14) Persistent On-Device Transaction History Serialization & Solscan URL
+    // ------------------------------------------------------------------
+    @Test
+    fun transactionHistory_roundTripsJsonAndBuildsDevnetSolscanUrl() {
+        val sample = listOf(
+            com.soltag_seeker.data.TransactionRecord(
+                id = "tx_1",
+                category = com.soltag_seeker.data.TxCategory.TRANSFER,
+                title = "Atomic 2-Leg (Bill + Direct Server Tip)",
+                subtitle = "To So111…1112 + Server Tip",
+                fiatLabel = "Rp 45.000",
+                solAmount = 0.0412,
+                signature = "5xSampleSignatureDevnet123",
+                isOnChainTx = true,
+                timestampMs = 1_796_800_000_000L,
+            ),
+            com.soltag_seeker.data.TransactionRecord(
+                id = "tx_2",
+                category = com.soltag_seeker.data.TxCategory.LOAN,
+                title = "P2P Loan Paid Off (LUNAS)",
+                subtitle = "Kakak • 4/4x",
+                fiatLabel = "Rp 105.000",
+                solAmount = 0.095,
+                signature = "5xLoanLunasSig456",
+                isOnChainTx = true,
+                timestampMs = 1_796_800_100_000L,
+            ),
+        )
+        val json = com.soltag_seeker.data.TransactionHistoryRepository.serialize(sample)
+        val restored = com.soltag_seeker.data.TransactionHistoryRepository.deserialize(json)
+        assertEquals(2, restored.size)
+        assertEquals(com.soltag_seeker.data.TxCategory.TRANSFER, restored[0].category)
+        assertEquals("Rp 45.000", restored[0].fiatLabel)
+        assertEquals("https://solscan.io/tx/5xSampleSignatureDevnet123?cluster=devnet", restored[0].explorerUrl())
+        assertEquals(com.soltag_seeker.data.TxCategory.LOAN, restored[1].category)
+        assertEquals(0.095, restored[1].solAmount!!, 0.0001)
+    }
+
     private fun hexToBytes(hex: String): ByteArray =
         ByteArray(hex.length / 2) { i -> hex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
 }

@@ -81,6 +81,7 @@ import com.soltag_seeker.domain.RegionalCultureEngine
 import com.soltag_seeker.domain.SolTagEngine
 import com.soltag_seeker.domain.UiStrings
 import com.soltag_seeker.hardware.DeviceHardwareManager
+import com.soltag_seeker.hardware.ShareFlexCardRenderer
 import com.soltag_seeker.ui.components.CurrencyPickerBottomSheet
 import com.soltag_seeker.ui.components.GlassCard
 import com.soltag_seeker.ui.components.LiveBadge
@@ -449,6 +450,37 @@ fun NfcSplitPayScreen(
                         color = c.textSecondary,
                         fontSize = 11.sp,
                     )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = {
+                            hardware.vibrateTick()
+                            val cryptoLabel = perPersonCrypto?.let {
+                                "${SolTagEngine.formatCrypto(it, token)} $token"
+                            } ?: token
+                            ShareFlexCardRenderer.shareSplitBillQr(
+                                context = context,
+                                qrBitmap = qrBitmap,
+                                totalFiat = totalFiatLabel,
+                                perPersonFiat = perPersonFiatLabel,
+                                splitWays = state.splitWays,
+                                cryptoLabel = cryptoLabel,
+                                solanaPayUri = solanaPayUri,
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth().height(42.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(0.75.dp, c.accent.copy(alpha = 0.45f)),
+                    ) {
+                        Icon(Icons.Filled.Share, contentDescription = null, tint = c.accent, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (state.splitWays > 1) "Share Split Bill (${state.splitWays}x QR + Link)" else "Share Payment QR & Link",
+                            color = c.accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
                 } else {
                     // MODE B: PULL-SAFE PAY / TRANSFER PASS QR
                     val payPass = state.activePayTransferPass

@@ -43,20 +43,20 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Rename APK for release
-        run: cp app/build/outputs/apk/debug/app-debug.apk SolTag-v2.7.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk SolTag-v2.8.apk
 
       - name: Publish GitHub Release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.7.${{ github.run_number }}
-          name: SolTag v2.7.${{ github.run_number }}
-          files: SolTag-v2.7.apk
+          tag_name: v2.8.${{ github.run_number }}
+          name: SolTag v2.8.${{ github.run_number }}
+          files: SolTag-v2.8.apk
           body: |
-            **SolTag v2.7 — Every Price. Every Rail. One Tap.** *(Final Feature Lock)*
-            - **10-Point Ecosystem Growth & Craftsmanship:** Clickable `Data by CoinGecko API` pill (Long-Press for live Zero-Key Proxy proof), **Shake-to-Reveal "Long Tail Reality Check"** (Accelerometer), **Holographic Titanium Tilt Metal Card** (Accelerometer + Long-Press Genesis Seal), **1080×1350 Viral Share Cards**, 1-tap **`SKR (Seeker)` / `NVDAx` / `TSLAx`** X-Ray audit, **`Explore Solana Seeker`** hardware perks funnel, and live **`Test Proxy`** diagnostic in Settings
-            - **Zero-Key CoinGecko Analyst Pro Proxy** (`https://soltag-proxy.indo-otoai.workers.dev`) — 26 fiat currencies + Gold `XAU`, Solana xStocks, and exclusive on-chain **GT Trust Score, Total Holders, Top-10 Concentration & Honeypot Security**
-            - **Full Native Branded Launch Bumper** (Android 8–16), **2-Layer 6-Digit Step-Up PIN**, **Dark/Light/Auto Theme**, 11 Global QR Rails, 16 Languages (incl. RTL Arabic), Atomic Direct-to-Server Tip & P2P Social Lending
-            - Attribution: **Data by CoinGecko API** • Security: Zero API keys bundled in this APK
+            **SolTag v2.8 — Every Price. Every Rail. One Tap.** *(Final Feature Lock)*
+            - **Persistent On-Device Transaction History (`Recent Activity`)** in Wallet — logs all Atomic SOL Transfers, Tip/Pay Passes, P2P Loan payments/`LUNAS` & signed receipts with Privacy Eye masking & 1-tap **Solscan ↗**
+            - **1-Tap `Share Split Bill` (QR + WhatsApp/Telegram Link)** + Instant QR Scan-to-Pay Redirect + Fast 4s Proxy Circuit Breaker (always LIVE on any ISP!)
+            - **10-Point Ecosystem Growth & Easter Eggs:** Clickable `Data by CoinGecko API` pill (Long-Press live proxy proof), **Shake-to-Reveal Long Tail Reality Check**, **Holographic Titanium Tilt Card**, **1080×1350 Viral Share Cards**, 1-tap **`SKR` / `NVDAx` / `TSLAx`** X-Ray audit & **`Explore Solana Seeker`** funnel
+            - **2-Layer 6-Digit Step-Up PIN**, **Dark/Light/Auto Theme**, 11 Global QR Rails, 16 Languages (incl. RTL Arabic), Zero API Keys in APK • Attribution: **Data by CoinGecko API**
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

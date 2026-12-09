@@ -69,6 +69,42 @@ object ShareFlexCardRenderer {
         shareBitmap(context, bmp, "soltag_xray_card.png", caption)
     }
 
+    /** Shares a clean Split-Bill / Receive QR image + formatted WhatsApp/Telegram breakdown. */
+    fun shareSplitBillQr(
+        context: Context,
+        qrBitmap: Bitmap?,
+        totalFiat: String,
+        perPersonFiat: String,
+        splitWays: Int,
+        cryptoLabel: String,
+        solanaPayUri: String,
+    ) {
+        val summary = buildString {
+            append("SolTag Split Bill")
+            if (splitWays > 1) append(" ($splitWays ways)")
+            append("\n")
+            if (splitWays > 1) append("Total: $totalFiat\nPer Person: $perPersonFiat ($cryptoLabel)\n")
+            else append("Amount: $perPersonFiat ($cryptoLabel)\n")
+            append("Pay via Solana Pay: $solanaPayUri\n")
+            append("Data by CoinGecko API • SolTag on Solana Seeker")
+        }
+        if (qrBitmap != null) {
+            // Frame the QR nicely with white padding so WhatsApp/Telegram renders it crisp & scannable
+            val pad = 48
+            val framed = Bitmap.createBitmap(qrBitmap.width + pad * 2, qrBitmap.height + pad * 2, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(framed)
+            canvas.drawColor(Color.WHITE)
+            canvas.drawBitmap(qrBitmap, pad.toFloat(), pad.toFloat(), null)
+            shareBitmap(context, framed, "soltag_split_qr.png", summary)
+        } else {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, summary)
+            }
+            runCatching { context.startActivity(Intent.createChooser(intent, "Share Split Bill")) }
+        }
+    }
+
     private fun renderCard(
         badge: String,
         headline: String,

@@ -22,7 +22,10 @@ import com.soltag_seeker.data.SeekerPerks
 import com.soltag_seeker.data.SolanaRpcClient
 import com.soltag_seeker.data.TokenAuditResult
 import com.soltag_seeker.data.TopPool
+import com.soltag_seeker.data.TransactionHistoryRepository
+import com.soltag_seeker.data.TransactionRecord
 import com.soltag_seeker.data.TrendingPool
+import com.soltag_seeker.data.TxCategory
 import com.soltag_seeker.domain.AppLanguage
 import com.soltag_seeker.domain.AppThemeMode
 import com.soltag_seeker.domain.GlobalCommerceAndSolanaEngine
@@ -96,6 +99,8 @@ data class SolTagUiState(
     // Tab 3 (index 2): P2P Social Lending & Installments (Persisted On-Device Ledger)
     val loans: List<SocialLoanEngine.LoanAgreement> = emptyList(),
     val pendingScannedLoanQr: SocialLoanEngine.ParsedLoanQr? = null,
+    // Persistent On-Device Transaction History (All Transfers, Passes, P2P Loans & Signed Proofs)
+    val txHistory: List<TransactionRecord> = emptyList(),
     // NFC Write / Read (Real Hardware ReaderMode)
     val pendingNfcWriteUri: String? = null,
     val nfcStatus: String? = null,
@@ -114,6 +119,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = CoinGeckoRepository(application)
     private val loanStorage = LoanStorageRepository(application)
+    private val txHistoryStorage = TransactionHistoryRepository(application)
     private val rpcClient = SolanaRpcClient()
     private val hardware = DeviceHardwareManager(application)
 
@@ -157,6 +163,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 tipPercent = profile.defaultTipPercent,
                 detectedTag = null,
                 loans = loanStorage.loadLoans(),
+                txHistory = txHistoryStorage.load(),
             )
         }
         seekerConnect.authorization
@@ -185,12 +192,53 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         perform { seekerConnect.connect(host); null }
     }
 
-    fun signMessage(host: ComponentActivity, message: String) = host.lifecycleScope.launch {
+    private fun recordTx(
+        category: TxCategory,
+        title: String,
+        subtitle: String,
+        fiatLabel: String,
+        solAmount: Double? = null,
+        signature: String? = null,
+        isOnChainTx: Boolean = false,
+    ) {
+        val record = TransactionRecord(
+            id = "tx_${System.currentTimeMillis()}_${(100..999).random()}",
+            category = category,
+            title = title,
+            subtitle = subtitle,
+            fiatLabel = fiatLabel,
+            solAmount = solAmount,
+            signature = signature,
+            isOnChainTx = isOnChainTx,
+        )
+        val updated = txHistoryStorage.append(record)
+        _uiState.update { it.copy(txHistory = updated) }
+    }
+
+    fun clearTxHistory() {
+        txHistoryStorage.clearAll()
+        _uiState.update { it.copy(txHistory = emptyList(), message = "Transaction history cleared.") }
+    }
+
+    fun signMessage(
+        host: ComponentActivity,
+        message: String,
+        historyTitle: String = "Wallet Proof Signed",
+        historyFiatLabel: String = "MWA 2.0",
+    ) = host.lifecycleScope.launch {
         perform {
             val address = checkNotNull(_uiState.value.address)
             val signature = seekerConnect.signMessages(host, listOf(address), listOf(message.encodeToByteArray())).single()
             val encoded = Base58.encodeToString(signature)
             _uiState.update { it.copy(lastSignature = encoded) }
+            recordTx(
+                category = TxCategory.SIGN,
+                title = historyTitle,
+                subtitle = "Signed by ${SolTagEngine.shortAddress(address)}",
+                fiatLabel = historyFiatLabel,
+                signature = encoded,
+                isOnChainTx = false,
+            )
             "Signature: $encoded"
         }
     }
@@ -243,6 +291,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             refreshBalance()
             val modeLabel = if (legs.size == 2) "Atomic 2-Leg (Bill + Direct Server Tip)" else "On-Chain SOL Transfer"
+            recordTx(
+                category = TxCategory.TRANSFER,
+                title = modeLabel,
+                subtitle = "To ${SolTagEngine.shortAddress(primaryRecipient)}" +
+                    if (legs.size == 2) " + Server Tip" else "",
+                fiatLabel = fiatLabel,
+                solAmount = billSol + tipSol,
+                signature = sigBase58,
+                isOnChainTx = true,
+            )
             "$modeLabel sent! Tx: $sigBase58"
         }
     }
@@ -283,6 +341,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val sigBase58 = Base58.encodeToString(sigBytes)
             _uiState.update { it.copy(lastSignature = sigBase58, tipPassFundedSignature = sigBase58) }
             refreshBalance()
+            recordTx(
+                category = TxCategory.TIP_PASS,
+                title = "Digital Cash Tip Pass",
+                subtitle = "Pass ${SolTagEngine.shortAddress(pass.publicKeyBase58)}",
+                fiatLabel = pass.tipAmountFiatLabel,
+                solAmount = pass.tipAmountSol,
+                signature = sigBase58,
+                isOnChainTx = true,
+            )
             "Tip Pass funded on-chain! Tx: $sigBase58"
         }
     }
@@ -326,6 +393,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val sigBase58 = Base58.encodeToString(sigBytes)
             _uiState.update { it.copy(lastSignature = sigBase58, payTransferPassFundedSig = sigBase58) }
             refreshBalance()
+            recordTx(
+                category = TxCategory.PAY_PASS,
+                title = "Pay / Transfer QR Pass",
+                subtitle = "Pull-safe pass ${SolTagEngine.shortAddress(pass.publicKeyBase58)}",
+                fiatLabel = pass.tipAmountFiatLabel,
+                solAmount = pass.tipAmountSol,
+                signature = sigBase58,
+                isOnChainTx = true,
+            )
             "Pay/Transfer QR funded on-chain! Ready to be scanned. Tx: $sigBase58"
         }
     }
@@ -493,7 +569,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 loanStorage.saveLoans(newList)
                 _uiState.update { it.copy(loans = newList, lastSignature = sigBase58) }
                 refreshBalance()
-                if (updatedLoan.status == SocialLoanEngine.LoanStatus.PAID_OFF) {
+                val isLunas = updatedLoan.status == SocialLoanEngine.LoanStatus.PAID_OFF
+                recordTx(
+                    category = TxCategory.LOAN,
+                    title = if (isLunas) "P2P Loan Paid Off (LUNAS)" else "P2P Loan Installment",
+                    subtitle = "${loan.counterpartyName} • ${updatedLoan.installmentsPaid}/${updatedLoan.installmentCount}x",
+                    fiatLabel = SolTagEngine.formatFiat(payFiat, loan.currency),
+                    solAmount = paySol,
+                    signature = sigBase58,
+                    isOnChainTx = true,
+                )
+                if (isLunas) {
                     "✓ LOAN PAID OFF (LUNAS)! Tx: $sigBase58"
                 } else {
                     "Installment paid (${SolTagEngine.formatFiat(payFiat, loan.currency)}) • Tx: $sigBase58"
@@ -507,10 +593,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             val newList = _uiState.value.loans.map { if (it.id == loanId) updatedLoan else it }
             loanStorage.saveLoans(newList)
+            val isLunas = updatedLoan.status == SocialLoanEngine.LoanStatus.PAID_OFF
+            recordTx(
+                category = TxCategory.LOAN,
+                title = if (isLunas) "Loan Marked Paid Off (LUNAS)" else "Loan Payment Recorded",
+                subtitle = "${loan.counterpartyName} • ${updatedLoan.installmentsPaid}/${updatedLoan.installmentCount}x",
+                fiatLabel = SolTagEngine.formatFiat(payFiat, loan.currency),
+                solAmount = null,
+                signature = null,
+                isOnChainTx = false,
+            )
             _uiState.update {
                 it.copy(
                     loans = newList,
-                    message = if (updatedLoan.status == SocialLoanEngine.LoanStatus.PAID_OFF) {
+                    message = if (isLunas) {
                         "✓ Loan ${loan.id} marked PAID OFF (LUNAS)!"
                     } else {
                         "Payment recorded: ${SolTagEngine.formatFiat(payFiat, loan.currency)} (${updatedLoan.remainingInstallments}x left)."
@@ -528,14 +624,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun signSplitPayIntent(host: ComponentActivity, solanaPayUri: String, fiatLabel: String, splitWays: Int) =
         signMessage(
-            host,
-            "SolTag Split-Pay Receipt\nTotal: $fiatLabel (Split ${splitWays}x)\n$solanaPayUri\nData by CoinGecko API",
+            host = host,
+            message = "SolTag Split-Pay Receipt\nTotal: $fiatLabel (Split ${splitWays}x)\n$solanaPayUri\nData by CoinGecko API",
+            historyTitle = "Split-Pay Receipt (${splitWays}x)",
+            historyFiatLabel = fiatLabel,
         )
 
     fun signAuditReceipt(host: ComponentActivity, audit: TokenAuditResult, score: SolTagEngine.SafetyScore) =
         signMessage(
-            host,
-            "SolTag X-Ray Receipt\nToken: ${audit.symbol} (${audit.mint})\nScore: ${score.score}/100 ${score.verdict}\nMintAuthActive: ${audit.authorities?.mintAuthorityActive}\nData by CoinGecko API",
+            host = host,
+            message = "SolTag X-Ray Receipt\nToken: ${audit.symbol} (${audit.mint})\nScore: ${score.score}/100 ${score.verdict}\nMintAuthActive: ${audit.authorities?.mintAuthorityActive}\nData by CoinGecko API",
+            historyTitle = "X-Ray Audit (${audit.symbol})",
+            historyFiatLabel = "${score.score}/100 ${score.verdict}",
         )
 
     fun disconnect() = viewModelScope.launch {
