@@ -88,19 +88,7 @@ import com.soltag_seeker.ui.components.LuxuryPillChip
 import com.soltag_seeker.ui.components.LuxurySegmentedControl
 import com.soltag_seeker.ui.components.PulsingNfcRadarRing
 import com.soltag_seeker.ui.components.RowLabelValue
-import com.soltag_seeker.ui.theme.Amber
-import com.soltag_seeker.ui.theme.CarbonElevated
-import com.soltag_seeker.ui.theme.CoinGeckoLime
-import com.soltag_seeker.ui.theme.GlassBorder
-import com.soltag_seeker.ui.theme.HairlineDivider
-import com.soltag_seeker.ui.theme.Obsidian
-import com.soltag_seeker.ui.theme.ObsidianSurface
-import com.soltag_seeker.ui.theme.SkyCyan
-import com.soltag_seeker.ui.theme.SolanaEmerald
-import com.soltag_seeker.ui.theme.SolanaPurple
-import com.soltag_seeker.ui.theme.TextMuted
-import com.soltag_seeker.ui.theme.TextPrimary
-import com.soltag_seeker.ui.theme.TextSecondary
+import com.soltag_seeker.ui.theme.LocalSolTagColors
 import java.util.Locale
 
 /**
@@ -130,6 +118,7 @@ fun NfcSplitPayScreen(
     onConnectWallet: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val c = LocalSolTagColors.current
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val hardware = remember { DeviceHardwareManager(context) }
@@ -245,7 +234,7 @@ fun NfcSplitPayScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Obsidian)
+            .background(c.bg)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -258,7 +247,7 @@ fun NfcSplitPayScreen(
                 hardware.vibrateTick()
                 qrModeIsPayTransfer = idx == 1
             },
-            accentColor = if (qrModeIsPayTransfer) Amber else SolanaEmerald,
+            accentColor = if (qrModeIsPayTransfer) c.amber else c.accent,
         )
 
         // ---- 2) Hero Amount + Live CoinGecko Spot + Immediate QR Card (Visible Above The Fold!) ----
@@ -276,27 +265,27 @@ fun NfcSplitPayScreen(
                             currencySheetOpen = true
                         },
                         shape = RoundedCornerShape(999.dp),
-                        color = CarbonElevated,
-                        border = BorderStroke(0.75.dp, GlassBorder),
+                        color = c.elevated,
+                        border = BorderStroke(0.75.dp, c.border),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("${profile.flag} ${profile.code}", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(14.dp))
+                            Text("${profile.flag} ${profile.code}", color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(14.dp))
                         }
                     }
                     Surface(
                         onClick = { locationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION) },
                         shape = RoundedCornerShape(999.dp),
-                        color = CarbonElevated,
-                        border = BorderStroke(0.75.dp, GlassBorder),
+                        color = c.elevated,
+                        border = BorderStroke(0.75.dp, c.border),
                     ) {
                         Icon(
                             Icons.Filled.LocationOn,
                             contentDescription = "GPS",
-                            tint = SolanaEmerald,
+                            tint = c.accent,
                             modifier = Modifier.padding(6.dp).size(14.dp),
                         )
                     }
@@ -309,18 +298,18 @@ fun NfcSplitPayScreen(
                             viewModel.lockCoinGeckoRate60s()
                         },
                         shape = RoundedCornerShape(999.dp),
-                        color = if (state.rateLockSecondsLeft > 0) SolanaEmerald.copy(alpha = 0.16f) else CarbonElevated,
-                        border = BorderStroke(0.75.dp, if (state.rateLockSecondsLeft > 0) SolanaEmerald else GlassBorder),
+                        color = if (state.rateLockSecondsLeft > 0) c.accent.copy(alpha = 0.16f) else c.elevated,
+                        border = BorderStroke(0.75.dp, if (state.rateLockSecondsLeft > 0) c.accent else c.border),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Filled.LockClock, contentDescription = null, tint = SolanaEmerald, modifier = Modifier.size(12.dp))
+                            Icon(Icons.Filled.LockClock, contentDescription = null, tint = c.accent, modifier = Modifier.size(12.dp))
                             Spacer(Modifier.width(3.dp))
                             Text(
                                 if (state.rateLockSecondsLeft > 0) "${state.rateLockSecondsLeft}s" else "Lock",
-                                color = SolanaEmerald,
+                                color = c.accent,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -344,7 +333,7 @@ fun NfcSplitPayScreen(
                     ) {
                         Text(
                             profile.symbol.trim(),
-                            color = TextSecondary,
+                            color = c.textSecondary,
                             fontSize = 24.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -359,18 +348,18 @@ fun NfcSplitPayScreen(
                             },
                             singleLine = true,
                             textStyle = TextStyle(
-                                color = TextPrimary,
+                                color = c.textPrimary,
                                 fontSize = 36.sp,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Start,
                                 fontFeatureSettings = "tnum",
                             ),
-                            cursorBrush = SolidColor(SolanaEmerald),
+                            cursorBrush = SolidColor(c.accent),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             decorationBox = { inner ->
                                 Box(contentAlignment = Alignment.CenterStart) {
                                     if (amountInput.isEmpty()) {
-                                        Text("0", color = TextMuted, fontSize = 36.sp, fontWeight = FontWeight.Bold)
+                                        Text("0", color = c.textMuted, fontSize = 36.sp, fontWeight = FontWeight.Bold)
                                     }
                                     inner()
                                 }
@@ -385,7 +374,7 @@ fun NfcSplitPayScreen(
                         } else {
                             "—"
                         },
-                        color = SolanaEmerald,
+                        color = c.accent,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         style = TextStyle(fontFeatureSettings = "tnum"),
@@ -393,7 +382,7 @@ fun NfcSplitPayScreen(
                     if (breakdown.tipAmount > 0.0) {
                         Text(
                             "Includes tip $tipFiatLabel" + if (state.directTipToServer) " (100% direct to server)" else "",
-                            color = CoinGeckoLime,
+                            color = c.lime,
                             fontSize = 11.sp,
                         )
                     }
@@ -417,7 +406,7 @@ fun NfcSplitPayScreen(
             }
 
             Spacer(Modifier.height(14.dp))
-            HorizontalDivider(color = HairlineDivider, thickness = 0.75.dp)
+            HorizontalDivider(color = c.divider, thickness = 0.75.dp)
             Spacer(Modifier.height(14.dp))
 
             // ---- Immediate Dual-Mode QR Display ----
@@ -449,7 +438,7 @@ fun NfcSplitPayScreen(
                                     .size(186.dp)
                                     .clip(RoundedCornerShape(18.dp))
                                     .background(Color.White)
-                                    .border(1.5.dp, SolanaEmerald.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
+                                    .border(1.5.dp, c.accent.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
                                     .padding(10.dp),
                             )
                         }
@@ -457,7 +446,7 @@ fun NfcSplitPayScreen(
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "Scan to send funds directly to ${SolTagEngine.shortAddress(recipient)}",
-                        color = TextSecondary,
+                        color = c.textSecondary,
                         fontSize = 11.sp,
                     )
                 } else {
@@ -467,7 +456,7 @@ fun NfcSplitPayScreen(
                         val totalPaySol = (perPersonBillSol + perPersonTipSol).coerceAtLeast(0.0001)
                         Text(
                             "Create a pull-safe Transfer Pass QR for $perPersonFiatLabel — receiver scans to claim exact funds while your main wallet stays protected.",
-                            color = TextSecondary,
+                            color = c.textSecondary,
                             fontSize = 11.sp,
                             textAlign = TextAlign.Center,
                         )
@@ -478,7 +467,7 @@ fun NfcSplitPayScreen(
                                 viewModel.generatePayTransferPass(totalPaySol, perPersonFiatLabel)
                             },
                             modifier = Modifier.fillMaxWidth().height(46.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Amber, contentColor = Obsidian),
+                            colors = ButtonDefaults.buttonColors(containerColor = c.amber, contentColor = c.onAccent),
                             shape = RoundedCornerShape(14.dp),
                         ) {
                             Text("Generate Pay / Transfer QR ($perPersonFiatLabel)", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
@@ -493,7 +482,7 @@ fun NfcSplitPayScreen(
                                         .size(186.dp)
                                         .clip(RoundedCornerShape(18.dp))
                                         .background(Color.White)
-                                        .border(1.5.dp, Amber, RoundedCornerShape(18.dp))
+                                        .border(1.5.dp, c.amber, RoundedCornerShape(18.dp))
                                         .padding(10.dp),
                                 )
                             }
@@ -502,29 +491,29 @@ fun NfcSplitPayScreen(
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             Text(
                                 "${payPass.tipAmountFiatLabel} • ${"%.5f".format(Locale.US, payPass.tipAmountSol)} SOL • ${SolTagEngine.shortAddress(payPass.publicKeyBase58)}",
-                                color = TextPrimary,
+                                color = c.textPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
                             )
                         }
                         state.payTransferPassFundedSig?.let { tx ->
                             Spacer(Modifier.height(3.dp))
-                            Text("✓ Funded On-Chain (${SolTagEngine.shortAddress(tx)})", color = SolanaEmerald, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("✓ Funded On-Chain (${SolTagEngine.shortAddress(tx)})", color = c.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = { if (state.address == null) onConnectWallet() else onFundPayTransferPass() },
                                 modifier = Modifier.weight(1f).height(42.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = SolanaEmerald, contentColor = Obsidian),
+                                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
                                 shape = RoundedCornerShape(12.dp),
                             ) { Text("Fund QR", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                             OutlinedButton(
                                 onClick = { viewModel.clearPayTransferPass() },
                                 modifier = Modifier.height(42.dp),
                                 shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(0.75.dp, GlassBorder),
-                            ) { Text(strings.clearLabel, color = TextSecondary, fontSize = 12.sp) }
+                                border = BorderStroke(0.75.dp, c.border),
+                            ) { Text(strings.clearLabel, color = c.textSecondary, fontSize = 12.sp) }
                         }
                     }
                     Spacer(Modifier.height(10.dp))
@@ -535,17 +524,17 @@ fun NfcSplitPayScreen(
                         },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
-                        color = CarbonElevated,
-                        border = BorderStroke(0.75.dp, GlassBorder),
+                        color = c.elevated,
+                        border = BorderStroke(0.75.dp, c.border),
                     ) {
                         Row(
                             modifier = Modifier.padding(vertical = 10.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Filled.QrCodeScanner, contentDescription = null, tint = SolanaEmerald, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.QrCodeScanner, contentDescription = null, tint = c.accent, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Scan Receiver's QR to Pay", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Scan Receiver's QR to Pay", color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -555,7 +544,7 @@ fun NfcSplitPayScreen(
             Spacer(Modifier.height(12.dp))
             Text(
                 "${strings.fxSavingsPrefix} $fxSavingsLabel",
-                color = CoinGeckoLime,
+                color = c.lime,
                 fontSize = 10.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
@@ -575,13 +564,13 @@ fun NfcSplitPayScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Filled.Tune, contentDescription = null, tint = SolanaEmerald, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.Tune, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(10.dp))
                     Column {
-                        Text("Split, Cultural Tip, Tax & NFC", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Split, Cultural Tip, Tax & NFC", color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             "${state.splitWays}x • ${if (state.menuTaxDeltaPercent == 0.0) "Net 0%" else "${state.menuTaxDeltaPercent}%"} • Tip $tipFiatLabel • ${if (hasNfc) "NFC Ready" else "QR"}",
-                            color = TextSecondary,
+                            color = c.textSecondary,
                             fontSize = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -591,25 +580,25 @@ fun NfcSplitPayScreen(
                 Icon(
                     if (optionsDrawerOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                     contentDescription = null,
-                    tint = TextSecondary,
+                    tint = c.textSecondary,
                 )
             }
 
             if (optionsDrawerOpen) {
                 Spacer(Modifier.height(12.dp))
-                HorizontalDivider(color = HairlineDivider, thickness = 0.75.dp)
+                HorizontalDivider(color = c.divider, thickness = 0.75.dp)
                 Spacer(Modifier.height(12.dp))
 
                 // Subtle Cultural Etiquette Info
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = ObsidianSurface,
-                    border = BorderStroke(0.75.dp, HairlineDivider),
+                    color = c.surface,
+                    border = BorderStroke(0.75.dp, c.divider),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
                         "${profile.flag} ${profile.etiquetteNote}",
-                        color = TextSecondary,
+                        color = c.textSecondary,
                         fontSize = 11.sp,
                         modifier = Modifier.padding(10.dp),
                     )
@@ -617,7 +606,7 @@ fun NfcSplitPayScreen(
 
                 // Split Ways
                 Spacer(Modifier.height(12.dp))
-                Text(strings.splitWithFriends, color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(strings.splitWithFriends, color = c.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -636,7 +625,7 @@ fun NfcSplitPayScreen(
                 Spacer(Modifier.height(12.dp))
                 Text(
                     if (state.menuTaxDeltaPercent == 0.0) "✓ ${strings.netBillTaxIncluded}" else strings.menuTaxOptional,
-                    color = if (state.menuTaxDeltaPercent == 0.0) SolanaEmerald else Amber,
+                    color = if (state.menuTaxDeltaPercent == 0.0) c.accent else c.amber,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -656,7 +645,7 @@ fun NfcSplitPayScreen(
                                 label = adj.label,
                                 selected = state.menuTaxDeltaPercent == adj.percentDelta,
                                 onClick = { hardware.vibrateTick(); viewModel.setMenuTaxDelta(adj.percentDelta) },
-                                selectedColor = Amber,
+                                selectedColor = c.amber,
                             )
                         }
                     }
@@ -664,7 +653,7 @@ fun NfcSplitPayScreen(
 
                 // Flexible Tip Controls
                 Spacer(Modifier.height(12.dp))
-                Text(strings.tipSectionTitle, color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(strings.tipSectionTitle, color = c.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -688,14 +677,14 @@ fun NfcSplitPayScreen(
                             label = "Round-Up",
                             selected = state.roundUpEnabled,
                             onClick = { hardware.vibrateTick(); customTipOpen = false; viewModel.toggleRoundUp() },
-                            selectedColor = SkyCyan,
+                            selectedColor = c.cyan,
                         )
                     }
                     LuxuryPillChip(
                         label = strings.customTipLabel,
                         selected = customTipOpen || state.customTipFlatFiat != null,
                         onClick = { hardware.vibrateTick(); customTipOpen = !customTipOpen },
-                        selectedColor = Amber,
+                        selectedColor = c.amber,
                     )
                 }
 
@@ -721,7 +710,7 @@ fun NfcSplitPayScreen(
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = SolanaEmerald, unfocusedBorderColor = GlassBorder),
+                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = c.accent, unfocusedBorderColor = c.border),
                         )
                         LuxuryPillChip(
                             label = "%",
@@ -745,7 +734,7 @@ fun NfcSplitPayScreen(
                 // Direct-to-Server Tip (0% Corporate Cut)
                 if (breakdown.tipAmount > 0.0) {
                     Spacer(Modifier.height(12.dp))
-                    HorizontalDivider(color = HairlineDivider, thickness = 0.75.dp)
+                    HorizontalDivider(color = c.divider, thickness = 0.75.dp)
                     Spacer(Modifier.height(10.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -753,13 +742,13 @@ fun NfcSplitPayScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(strings.directTipServerToggle, color = SolanaEmerald, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                            Text(strings.directTipServerDesc, color = TextMuted, fontSize = 11.sp)
+                            Text(strings.directTipServerToggle, color = c.accent, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            Text(strings.directTipServerDesc, color = c.textMuted, fontSize = 11.sp)
                         }
                         Switch(
                             checked = state.directTipToServer,
                             onCheckedChange = { hardware.vibrateTick(); viewModel.toggleDirectTipToServer(it) },
-                            colors = SwitchDefaults.colors(checkedThumbColor = Obsidian, checkedTrackColor = SolanaEmerald),
+                            colors = SwitchDefaults.colors(checkedThumbColor = c.onAccent, checkedTrackColor = c.accent),
                         )
                     }
                     if (state.directTipToServer) {
@@ -772,7 +761,7 @@ fun NfcSplitPayScreen(
                                 label = { Text("Server Solana wallet (optional)") },
                                 singleLine = true,
                                 shape = RoundedCornerShape(12.dp),
-                                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = SolanaEmerald, unfocusedBorderColor = GlassBorder),
+                                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = c.accent, unfocusedBorderColor = c.border),
                             )
                         }
                         Spacer(Modifier.height(8.dp))
@@ -783,26 +772,26 @@ fun NfcSplitPayScreen(
                             },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(0.75.dp, CoinGeckoLime.copy(alpha = 0.6f)),
+                            border = BorderStroke(0.75.dp, c.lime.copy(alpha = 0.6f)),
                         ) {
-                            Icon(Icons.Filled.CardGiftcard, contentDescription = null, tint = CoinGeckoLime, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Filled.CardGiftcard, contentDescription = null, tint = c.lime, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(strings.createTipPassCta, color = CoinGeckoLime, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(strings.createTipPassCta, color = c.lime, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
 
                         state.activeTipPass?.let { pass ->
                             Spacer(Modifier.height(10.dp))
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = ObsidianSurface,
-                                border = BorderStroke(0.75.dp, SolanaEmerald.copy(alpha = 0.45f)),
+                                color = c.surface,
+                                border = BorderStroke(0.75.dp, c.accent.copy(alpha = 0.45f)),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(
                                     modifier = Modifier.padding(12.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
-                                    Text("DIGITAL CASH TIP PASS • ${pass.tipAmountFiatLabel}", color = SolanaEmerald, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                    Text("DIGITAL CASH TIP PASS • ${pass.tipAmountFiatLabel}", color = c.accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                     Spacer(Modifier.height(8.dp))
                                     if (tipPassQrBitmap != null) {
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -818,7 +807,7 @@ fun NfcSplitPayScreen(
                                         Button(
                                             onClick = { if (state.address == null) onConnectWallet() else onFundTipPass() },
                                             modifier = Modifier.weight(1f),
-                                            colors = ButtonDefaults.buttonColors(containerColor = SolanaEmerald, contentColor = Obsidian),
+                                            colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
                                             shape = RoundedCornerShape(10.dp),
                                         ) { Text("Fund Tip", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                                         OutlinedButton(
@@ -846,12 +835,12 @@ fun NfcSplitPayScreen(
                                             onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pass.explorerUrl))) } },
                                             shape = RoundedCornerShape(10.dp),
                                         ) {
-                                            Icon(Icons.Filled.OpenInNew, contentDescription = null, tint = SkyCyan, modifier = Modifier.size(13.dp))
+                                            Icon(Icons.Filled.OpenInNew, contentDescription = null, tint = c.cyan, modifier = Modifier.size(13.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text("Explorer", color = SkyCyan, fontSize = 11.sp)
+                                            Text("Explorer", color = c.cyan, fontSize = 11.sp)
                                         }
                                         OutlinedButton(onClick = { viewModel.clearTipPass() }, shape = RoundedCornerShape(10.dp)) {
-                                            Text(strings.clearLabel, color = TextMuted, fontSize = 11.sp)
+                                            Text(strings.clearLabel, color = c.textMuted, fontSize = 11.sp)
                                         }
                                     }
                                 }
@@ -862,7 +851,7 @@ fun NfcSplitPayScreen(
 
                 // Hardware NFC Write / Read + Inspector
                 Spacer(Modifier.height(12.dp))
-                HorizontalDivider(color = HairlineDivider, thickness = 0.75.dp)
+                HorizontalDivider(color = c.divider, thickness = 0.75.dp)
                 Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -883,8 +872,8 @@ fun NfcSplitPayScreen(
                             },
                             modifier = Modifier.weight(1f).height(40.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isNfcArmed) Amber else CarbonElevated,
-                                contentColor = if (isNfcArmed) Obsidian else TextPrimary,
+                                containerColor = if (isNfcArmed) c.amber else c.elevated,
+                                contentColor = if (isNfcArmed) c.onAccent else c.textPrimary,
                             ),
                             shape = RoundedCornerShape(10.dp),
                         ) { Text(if (isNfcArmed) "Cancel" else "NFC Write", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
@@ -895,30 +884,30 @@ fun NfcSplitPayScreen(
                                 viewModel.setNfcStatus(state.nfcUri?.let { "Last NFC: $it" } ?: "Tap any NFC card (e-Money, Suica, Octopus, Solana tag).")
                             },
                             modifier = Modifier.weight(1f).height(40.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = CarbonElevated, contentColor = TextPrimary),
+                            colors = ButtonDefaults.buttonColors(containerColor = c.elevated, contentColor = c.textPrimary),
                             shape = RoundedCornerShape(10.dp),
                         ) { Text("NFC Read", fontSize = 12.sp, maxLines = 1) }
                     }
                 }
                 state.nfcStatus?.let {
                     Spacer(Modifier.height(6.dp))
-                    Text(it, color = Amber, fontSize = 11.sp)
+                    Text(it, color = c.amber, fontSize = 11.sp)
                 }
                 state.lastNfcReport?.let { rep ->
                     Spacer(Modifier.height(8.dp))
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = ObsidianSurface,
-                        border = BorderStroke(0.75.dp, HairlineDivider),
+                        color = c.surface,
+                        border = BorderStroke(0.75.dp, c.divider),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("NFC Card Detected", color = SolanaEmerald, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text("NFC Card Detected", color = c.accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 RowLabelValue("Chip", rep.cardType)
-                                RowLabelValue("UID", rep.uidHex, valueColor = SolanaEmerald)
+                                RowLabelValue("UID", rep.uidHex, valueColor = c.accent)
                                 RowLabelValue("Protocols", rep.techs.joinToString(", "))
-                                rep.ndefText?.let { Text("NDEF: $it", color = TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                rep.ndefText?.let { Text("NDEF: $it", color = c.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             }
                         }
                     }
@@ -947,7 +936,7 @@ fun NfcSplitPayScreen(
             },
             enabled = !state.isLoading,
             modifier = Modifier.fillMaxWidth().height(52.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = SolanaEmerald, contentColor = Obsidian),
+            colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
             shape = RoundedCornerShape(16.dp),
         ) {
             Text(
@@ -971,11 +960,11 @@ fun NfcSplitPayScreen(
                 enabled = !state.isLoading,
                 modifier = Modifier.fillMaxWidth().height(44.dp),
                 shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(0.75.dp, GlassBorder),
+                border = BorderStroke(0.75.dp, c.border),
             ) {
-                Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = SolanaEmerald, modifier = Modifier.size(15.dp))
+                Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = c.accent, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Sign Split Receipt (0 Gas)", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text("Sign Split Receipt (0 Gas)", color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }
         Spacer(Modifier.height(6.dp))

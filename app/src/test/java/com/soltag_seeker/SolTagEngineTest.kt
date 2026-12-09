@@ -1,6 +1,7 @@
 package com.soltag_seeker
 
 import com.soltag_seeker.domain.AppLanguage
+import com.soltag_seeker.domain.AppThemeMode
 import com.soltag_seeker.domain.GlobalCommerceAndSolanaEngine
 import com.soltag_seeker.domain.GlobalLocalization
 import com.soltag_seeker.domain.RegionalCultureEngine
@@ -342,6 +343,19 @@ class SolTagEngineTest {
         assertEquals(0.0, paidOff.remainingFiat, 0.01)
         assertEquals(0, paidOff.remainingInstallments)
         assertEquals(2, paidOff.payments.size)
+    }
+
+    @Test
+    fun themeMode_resolvesDarkLightAndAutoDayNightCorrectly() {
+        assertTrue(AppThemeMode.DARK.resolveDark(12))
+        assertFalse(AppThemeMode.LIGHT.resolveDark(23))
+        // Auto Day/Night: 06:00-17:59 -> Light (false); 18:00-05:59 -> Dark (true)
+        assertFalse(AppThemeMode.AUTO.resolveDark(6))
+        assertFalse(AppThemeMode.AUTO.resolveDark(13))
+        assertFalse(AppThemeMode.AUTO.resolveDark(17))
+        assertTrue(AppThemeMode.AUTO.resolveDark(18))
+        assertTrue(AppThemeMode.AUTO.resolveDark(23))
+        assertTrue(AppThemeMode.AUTO.resolveDark(3))
     }
 
     private fun hexToBytes(hex: String): ByteArray =

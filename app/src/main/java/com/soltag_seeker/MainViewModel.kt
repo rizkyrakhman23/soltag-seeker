@@ -23,6 +23,7 @@ import com.soltag_seeker.data.TokenAuditResult
 import com.soltag_seeker.data.TopPool
 import com.soltag_seeker.data.TrendingPool
 import com.soltag_seeker.domain.AppLanguage
+import com.soltag_seeker.domain.AppThemeMode
 import com.soltag_seeker.domain.GlobalCommerceAndSolanaEngine
 import com.soltag_seeker.domain.RegionalCultureEngine
 import com.soltag_seeker.domain.SocialLoanEngine
@@ -53,8 +54,10 @@ data class SolTagUiState(
     val balanceLoading: Boolean = false,
     val perks: SeekerPerks? = null,
     val perksLoading: Boolean = false,
-    // Global Localization (16 Languages, decoupled from Payment Culture!)
+    // Global Localization, Theme (Dark/Light/Auto) & Balance Privacy Mask
     val language: AppLanguage = AppLanguage.EN,
+    val themeMode: AppThemeMode = AppThemeMode.DARK,
+    val balanceHidden: Boolean = false,
     // Navigation & Market Data
     val activeTab: Int = 0,
     val market: MarketSnapshot? = null,
@@ -127,12 +130,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         val savedLang = repository.savedLanguage()
+        val savedTheme = repository.savedThemeMode()
+        val savedHidden = repository.savedBalanceHidden()
         val geo = hardware.detectLocalCurrency()
         val initialCurrency = repository.savedCurrency() ?: geo.currency
         val profile = RegionalCultureEngine.profileFor(initialCurrency)
         _uiState.update {
             it.copy(
                 language = savedLang,
+                themeMode = savedTheme,
+                balanceHidden = savedHidden,
                 geoCurrency = geo,
                 cultureSourceLabel = if (repository.savedCurrency() != null) "Saved Preference" else geo.source,
                 activeFiat = profile.code,
@@ -547,6 +554,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setLanguage(language: AppLanguage) {
         repository.saveLanguage(language)
         _uiState.update { it.copy(language = language) }
+    }
+
+    fun setThemeMode(mode: AppThemeMode) {
+        repository.saveThemeMode(mode)
+        _uiState.update { it.copy(themeMode = mode) }
+    }
+
+    fun toggleBalanceHidden() {
+        val next = !_uiState.value.balanceHidden
+        repository.saveBalanceHidden(next)
+        _uiState.update { it.copy(balanceHidden = next) }
     }
 
     fun selectCurrency(currencyCode: String, sourceLabel: String = "Manual Selection", resetAmount: Boolean = false) {

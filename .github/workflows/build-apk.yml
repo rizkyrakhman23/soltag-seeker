@@ -43,21 +43,20 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Rename APK for release
-        run: cp app/build/outputs/apk/debug/app-debug.apk SolTag-v2.2.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk SolTag-v2.3.apk
 
       - name: Publish GitHub Release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.2.${{ github.run_number }}
-          name: SolTag v2.2.${{ github.run_number }}
-          files: SolTag-v2.2.apk
+          tag_name: v2.3.${{ github.run_number }}
+          name: SolTag v2.3.${{ github.run_number }}
+          files: SolTag-v2.3.apk
           body: |
-            **SolTag v2.2 — Every Price. Every Rail. One Tap.**
-            Luxury Minimalist Redesign (Revolut Metal x Phantom x Apple Wallet) on the official Solana Mobile `kotlin-compose-minimal` template (`SeekerConnect 0.2.0`).
-            - 16 Languages (incl. Native RTL Arabic) • 26 Verified CoinGecko Currencies + Gold (XAU) + xStocks
-            - 11 Global Payment QR Rails • 12+ Marketplaces Screenshot OCR • Dual-Mode Receive/Pay QR
-            - P2P Social Lending & Installments • Atomic Direct-to-Server Tip & Ed25519 Digital Cash Tip Pass
+            **SolTag v2.3 — Every Price. Every Rail. One Tap.**
+            - True Dynamic Theme Engine: **Dark (Matte Obsidian) | Light (Pearl White Daylight) | Auto (Day/Night 06:00–18:00)** with adaptive Android status/nav bar contrast
+            - **Global Live Balance Strip + Privacy Eye Toggle (👁️ / 🙈)** synced with Metal Wallet Card
+            - **MWA 2.0 Multi-Wallet clarity** (Seeker, Phantom, Solflare, Backpack) + Honest Licensed Off-Ramp Bridges (Transak Bank/Card & Bitrefill Shop Vouchers)
             - Attribution: **Data by CoinGecko API** • Security: Zero API keys bundled in this APK
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

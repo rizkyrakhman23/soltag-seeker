@@ -14,6 +14,24 @@ import java.util.Locale
  * Language is strictly decoupled from Payment Culture so a traveler keeps their
  * native UI language while adapting payment etiquette to the country they are in.
  */
+enum class AppThemeMode(val code: String) {
+    DARK("dark"),
+    LIGHT("light"),
+    AUTO("auto");
+
+    /** Auto Day/Night: 06:00–17:59 uses crisp Light Mode for outdoor readability; 18:00–05:59 uses Matte Obsidian Dark Mode. */
+    fun resolveDark(hourOfDay24: Int): Boolean = when (this) {
+        DARK -> true
+        LIGHT -> false
+        AUTO -> hourOfDay24 !in 6..17
+    }
+
+    companion object {
+        fun fromCode(code: String?): AppThemeMode =
+            entries.firstOrNull { it.code.equals(code?.trim(), ignoreCase = true) } ?: DARK
+    }
+}
+
 enum class AppLanguage(
     val code: String,
     val nativeName: String,

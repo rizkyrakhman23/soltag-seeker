@@ -43,6 +43,8 @@ import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -57,6 +59,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,23 +70,29 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.solanamobile.seekerconnect.compose.SeekerConnectDialogs
 import com.soltag_seeker.domain.AppLanguage
+import com.soltag_seeker.domain.AppThemeMode
 import com.soltag_seeker.domain.GlobalLocalization
 import com.soltag_seeker.domain.RegionalCultureEngine
+import com.soltag_seeker.domain.SolTagEngine
 import com.soltag_seeker.domain.UiStrings
 import com.soltag_seeker.hardware.DeviceHardwareManager
 import com.soltag_seeker.ui.components.CoinGeckoAttributionPill
 import com.soltag_seeker.ui.components.CurrencyPickerBottomSheet
 import com.soltag_seeker.ui.components.FloatingStatusToast
 import com.soltag_seeker.ui.components.LuxuryPillChip
+import com.soltag_seeker.ui.components.LuxurySegmentedControl
 import com.soltag_seeker.ui.components.SolTagBrandMark
 import com.soltag_seeker.ui.components.SolTagSplashBumper
 import com.soltag_seeker.ui.screens.NfcSplitPayScreen
@@ -91,17 +100,11 @@ import com.soltag_seeker.ui.screens.SocialLendScreen
 import com.soltag_seeker.ui.screens.TagLensScreen
 import com.soltag_seeker.ui.screens.WalletSeekerScreen
 import com.soltag_seeker.ui.screens.XRayRadarScreen
-import com.soltag_seeker.ui.theme.CarbonElevated
-import com.soltag_seeker.ui.theme.GlassBorder
-import com.soltag_seeker.ui.theme.GlassCard
-import com.soltag_seeker.ui.theme.HairlineDivider
-import com.soltag_seeker.ui.theme.Obsidian
-import com.soltag_seeker.ui.theme.SolanaEmerald
+import com.soltag_seeker.ui.theme.LocalSolTagColors
 import com.soltag_seeker.ui.theme.SoltagSeekerTheme
-import com.soltag_seeker.ui.theme.TextMuted
-import com.soltag_seeker.ui.theme.TextPrimary
-import com.soltag_seeker.ui.theme.TextSecondary
 import kotlinx.coroutines.delay
+import java.util.Calendar
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
@@ -122,8 +125,22 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
 
         setContent {
-            SoltagSeekerTheme {
-                val state by viewModel.uiState.collectAsStateWithLifecycle()
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+            val currentHour = remember(state.themeMode) { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+            val isDark = state.themeMode.resolveDark(currentHour)
+
+            // Sync Android system status/nav bar icon contrast automatically with Dark/Light/Auto theme!
+            val view = LocalView.current
+            SideEffect {
+                runCatching {
+                    val controller = WindowCompat.getInsetsController(window, view)
+                    controller.isAppearanceLightStatusBars = !isDark
+                    controller.isAppearanceLightNavigationBars = !isDark
+                }
+            }
+
+            SoltagSeekerTheme(darkTheme = isDark) {
+                val c = LocalSolTagColors.current
                 val strings = remember(state.language) { GlobalLocalization.strings(state.language) }
                 val layoutDir = if (state.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
@@ -134,7 +151,6 @@ class MainActivity : ComponentActivity() {
                 var proxyUrl by remember { mutableStateOf(viewModel.customBaseUrl() ?: "") }
                 var apiKey by remember { mutableStateOf("") }
 
-                // Auto-dismiss transient toast messages cleanly after 2.6 seconds
                 LaunchedEffect(state.message) {
                     if (!state.message.isNullOrBlank()) {
                         delay(2600)
@@ -146,7 +162,7 @@ class MainActivity : ComponentActivity() {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Obsidian),
+                            .background(c.bg),
                     ) {
                         Column(
                             modifier = Modifier
@@ -155,11 +171,11 @@ class MainActivity : ComponentActivity() {
                                 .navigationBarsPadding()
                                 .imePadding(),
                         ) {
-                            // ---- Ultra-Clean Minimalist Top Bar (Single CoinGecko attribution across all 5 tabs) ----
+                            // ---- Ultra-Clean Top Bar (Brand + Flag + Single CoinGecko Pill + Settings) ----
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -172,7 +188,7 @@ class MainActivity : ComponentActivity() {
                                     Text(
                                         "SolTag",
                                         fontSize = 18.sp,
-                                        color = TextPrimary,
+                                        color = c.textPrimary,
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = 0.2.sp,
                                         maxLines = 1,
@@ -184,21 +200,13 @@ class MainActivity : ComponentActivity() {
                                             settingsOpen = true
                                         },
                                         shape = RoundedCornerShape(999.dp),
-                                        color = CarbonElevated,
-                                        border = BorderStroke(0.75.dp, GlassBorder),
+                                        color = c.elevated,
+                                        border = BorderStroke(0.75.dp, c.border),
                                     ) {
                                         Text(
                                             state.language.flag,
                                             fontSize = 11.sp,
                                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                        )
-                                    }
-                                    if (state.address != null) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(SolanaEmerald),
                                         )
                                     }
                                 }
@@ -215,12 +223,31 @@ class MainActivity : ComponentActivity() {
                                         Icon(
                                             Icons.Filled.Settings,
                                             contentDescription = "Settings",
-                                            tint = TextSecondary,
+                                            tint = c.textSecondary,
                                             modifier = Modifier.size(20.dp),
                                         )
                                     }
                                 }
                             }
+
+                            // ---- Global Wallet Balance Strip + Privacy Eye Toggle (Visible across app!) ----
+                            GlobalBalanceStrip(
+                                address = state.address,
+                                solBalance = state.solBalance,
+                                solPriceInActiveFiat = state.market?.quote("SOL")?.priceIn(state.activeFiat) ?: 0.0,
+                                activeFiat = state.activeFiat,
+                                hidden = state.balanceHidden,
+                                onToggleHidden = {
+                                    hardware.vibrateTick()
+                                    viewModel.toggleBalanceHidden()
+                                },
+                                onTapWallet = {
+                                    hardware.vibrateTick()
+                                    if (state.address == null) viewModel.connect(this@MainActivity)
+                                    else viewModel.selectTab(4)
+                                },
+                                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp),
+                            )
 
                             Box(modifier = Modifier.weight(1f)) {
                                 when (state.activeTab) {
@@ -275,7 +302,6 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(78.dp))
                         }
 
-                        // ---- Auto-Dismiss Floating Toast Pill (never stuck permanently in content!) ----
                         FloatingStatusToast(
                             message = state.message,
                             modifier = Modifier
@@ -285,7 +311,6 @@ class MainActivity : ComponentActivity() {
                                 .padding(bottom = 86.dp),
                         )
 
-                        // ---- Sleek Matte Floating Bottom Dock ----
                         FloatingBottomNav(
                             selected = state.activeTab,
                             strings = strings,
@@ -314,14 +339,14 @@ class MainActivity : ComponentActivity() {
 
                     SeekerConnectDialogs(viewModel.dialogs)
 
-                    // ---- Luxury Settings Bottom Sheet (16 Languages + 26 Currencies + Collapsible Dev API) ----
+                    // ---- Luxury Settings Bottom Sheet: Dark/Light/Auto + 16 Languages + 26 Currencies + Dev API ----
                     if (settingsOpen) {
                         val settingsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                         val activeProfile = RegionalCultureEngine.profileFor(state.activeFiat)
                         ModalBottomSheet(
                             onDismissRequest = { settingsOpen = false },
                             sheetState = settingsSheetState,
-                            containerColor = GlassCard,
+                            containerColor = c.card,
                         ) {
                             Column(
                                 modifier = Modifier
@@ -331,11 +356,44 @@ class MainActivity : ComponentActivity() {
                                     .padding(bottom = 28.dp),
                                 verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
-                                Text(strings.settingsTitle, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                Text(strings.settingsTitle, color = c.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+
+                                // Appearance: Dark | Light | Auto (Day/Night 06:00-18:00)
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        "Appearance (${when (state.themeMode) {
+                                            AppThemeMode.DARK -> "Dark"
+                                            AppThemeMode.LIGHT -> "Light"
+                                            AppThemeMode.AUTO -> if (isDark) "Auto • Night" else "Auto • Day"
+                                        }})",
+                                        color = c.textSecondary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    LuxurySegmentedControl(
+                                        options = listOf("Dark", "Light", "Auto"),
+                                        selectedIndex = when (state.themeMode) {
+                                            AppThemeMode.DARK -> 0
+                                            AppThemeMode.LIGHT -> 1
+                                            AppThemeMode.AUTO -> 2
+                                        },
+                                        onSelect = { idx ->
+                                            hardware.vibrateTick()
+                                            val mode = when (idx) {
+                                                0 -> AppThemeMode.DARK
+                                                1 -> AppThemeMode.LIGHT
+                                                else -> AppThemeMode.AUTO
+                                            }
+                                            viewModel.setThemeMode(mode)
+                                        },
+                                    )
+                                }
+
+                                HorizontalDivider(color = c.divider, thickness = 0.75.dp)
 
                                 // 16 Languages
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(strings.languageLabel, color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(strings.languageLabel, color = c.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     Row(
                                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -353,15 +411,15 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
 
-                                HorizontalDivider(color = HairlineDivider, thickness = 0.75.dp)
+                                HorizontalDivider(color = c.divider, thickness = 0.75.dp)
 
-                                // 26 Currencies Launcher Row
+                                // 26 Currencies Launcher
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(16.dp))
-                                        .background(CarbonElevated)
-                                        .border(0.75.dp, GlassBorder, RoundedCornerShape(16.dp))
+                                        .background(c.elevated)
+                                        .border(0.75.dp, c.border, RoundedCornerShape(16.dp))
                                         .clickable {
                                             hardware.vibrateTick()
                                             currencySheetOpen = true
@@ -371,21 +429,21 @@ class MainActivity : ComponentActivity() {
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Column {
-                                        Text(strings.currencyLabel, color = TextSecondary, fontSize = 11.sp)
+                                        Text(strings.currencyLabel, color = c.textSecondary, fontSize = 11.sp)
                                         Spacer(Modifier.height(2.dp))
                                         Text(
                                             "${activeProfile.flag} ${activeProfile.code} — ${activeProfile.name}",
-                                            color = TextPrimary,
+                                            color = c.textPrimary,
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.SemiBold,
                                         )
                                     }
-                                    Text("Change", color = SolanaEmerald, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text("Change", color = c.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
 
-                                HorizontalDivider(color = HairlineDivider, thickness = 0.75.dp)
+                                HorizontalDivider(color = c.divider, thickness = 0.75.dp)
 
-                                // Collapsible Advanced Developer API Settings (Hidden cleanly by default!)
+                                // Collapsible Advanced Developer API
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -396,17 +454,17 @@ class MainActivity : ComponentActivity() {
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Column {
-                                        Text("Developer API (Optional)", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("Developer API (Optional)", color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                         Text(
                                             if (viewModel.apiKeySet()) "Custom CoinGecko key saved locally" else "Using public CoinGecko Spot API",
-                                            color = TextMuted,
+                                            color = c.textMuted,
                                             fontSize = 11.sp,
                                         )
                                     }
                                     Icon(
                                         if (advancedApiOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                                         contentDescription = null,
-                                        tint = TextSecondary,
+                                        tint = c.textSecondary,
                                     )
                                 }
 
@@ -420,8 +478,10 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(12.dp),
                                         colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = SolanaEmerald,
-                                            unfocusedBorderColor = GlassBorder,
+                                            focusedBorderColor = c.accent,
+                                            unfocusedBorderColor = c.border,
+                                            focusedTextColor = c.textPrimary,
+                                            unfocusedTextColor = c.textPrimary,
                                         ),
                                     )
                                     OutlinedTextField(
@@ -433,8 +493,10 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(12.dp),
                                         colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = SolanaEmerald,
-                                            unfocusedBorderColor = GlassBorder,
+                                            focusedBorderColor = c.accent,
+                                            unfocusedBorderColor = c.border,
+                                            focusedTextColor = c.textPrimary,
+                                            unfocusedTextColor = c.textPrimary,
                                         ),
                                     )
                                 }
@@ -445,7 +507,7 @@ class MainActivity : ComponentActivity() {
                                         settingsOpen = false
                                     },
                                     modifier = Modifier.fillMaxWidth().height(48.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = SolanaEmerald, contentColor = Obsidian),
+                                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
                                     shape = RoundedCornerShape(14.dp),
                                 ) {
                                     Text(strings.saveLabel, fontWeight = FontWeight.Bold, fontSize = 14.sp)
@@ -576,6 +638,109 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/**
+ * Compact Global Balance Strip visible right beneath the TopBar:
+ * - Shows live wallet fiat value (via CoinGecko API) + SOL balance
+ * - Includes the standard fintech Privacy Eye icon (hide/show as ••••••)
+ * - 1 tap connects wallet (if disconnected) or opens Wallet Metal Card
+ */
+@Composable
+private fun GlobalBalanceStrip(
+    address: String?,
+    solBalance: Double?,
+    solPriceInActiveFiat: Double,
+    activeFiat: String,
+    hidden: Boolean,
+    onToggleHidden: () -> Unit,
+    onTapWallet: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = LocalSolTagColors.current
+    val balSol = solBalance ?: 0.0
+    val fiatValue = balSol * solPriceInActiveFiat
+    val masked = "••••••"
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = c.card,
+        border = BorderStroke(0.75.dp, c.border),
+        shadowElevation = if (c.isDark) 0.dp else 1.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onTapWallet)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(if (address != null) c.accent else c.textMuted),
+                )
+                Spacer(Modifier.width(8.dp))
+                if (address == null) {
+                    Text(
+                        "Connect Wallet (MWA 2.0)",
+                        color = c.accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (hidden) masked else SolTagEngine.formatFiat(fiatValue, activeFiat),
+                                color = c.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                                maxLines = 1,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (hidden) "•••• SOL" else "${"%.4f".format(Locale.US, balSol)} SOL",
+                                color = c.textSecondary,
+                                fontSize = 11.sp,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (solPriceInActiveFiat > 0 && address == null) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            "1 SOL ≈ ${SolTagEngine.formatFiat(solPriceInActiveFiat, activeFiat)}",
+                            color = c.textMuted,
+                            fontSize = 10.sp,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                            maxLines = 1,
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                }
+                IconButton(onClick = onToggleHidden, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        if (hidden) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                        contentDescription = "Toggle Balance Visibility",
+                        tint = c.textSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
 private data class NavItem(val label: String, val icon: ImageVector)
 
 @Composable
@@ -585,6 +750,7 @@ private fun FloatingBottomNav(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val c = LocalSolTagColors.current
     val items = listOf(
         NavItem(strings.navLens, Icons.Filled.DocumentScanner),
         NavItem(strings.navSplit, Icons.Filled.Nfc),
@@ -592,42 +758,46 @@ private fun FloatingBottomNav(
         NavItem(strings.navXRay, Icons.Filled.Radar),
         NavItem(strings.navWallet, Icons.Filled.AccountBalanceWallet),
     )
-    Row(
+    Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
-            .background(GlassCard.copy(alpha = 0.96f))
-            .border(0.75.dp, GlassBorder, RoundedCornerShape(26.dp))
-            .padding(horizontal = 6.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
+            .border(0.75.dp, c.border, RoundedCornerShape(26.dp)),
+        shape = RoundedCornerShape(26.dp),
+        color = c.card.copy(alpha = 0.97f),
+        shadowElevation = if (c.isDark) 0.dp else 6.dp,
     ) {
-        items.forEachIndexed { index, item ->
-            val isSelected = index == selected
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(if (isSelected) SolanaEmerald.copy(alpha = 0.14f) else Color.Transparent)
-                    .clickable { onSelect(index) }
-                    .padding(horizontal = 4.dp, vertical = 7.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(
-                    item.icon,
-                    contentDescription = item.label,
-                    tint = if (isSelected) SolanaEmerald else TextMuted,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    item.label,
-                    color = if (isSelected) SolanaEmerald else TextMuted,
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items.forEachIndexed { index, item ->
+                val isSelected = index == selected
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (isSelected) c.accent.copy(alpha = 0.14f) else Color.Transparent)
+                        .clickable { onSelect(index) }
+                        .padding(horizontal = 4.dp, vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        item.icon,
+                        contentDescription = item.label,
+                        tint = if (isSelected) c.accent else c.textMuted,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        item.label,
+                        color = if (isSelected) c.accent else c.textMuted,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
             }
         }
     }

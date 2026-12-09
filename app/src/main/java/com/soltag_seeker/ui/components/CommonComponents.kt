@@ -66,27 +66,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.soltag_seeker.domain.RegionalCultureEngine
 import com.soltag_seeker.domain.SolTagEngine
-import com.soltag_seeker.ui.theme.Amber
-import com.soltag_seeker.ui.theme.CarbonElevated
-import com.soltag_seeker.ui.theme.CoinGeckoLime
-import com.soltag_seeker.ui.theme.Crimson
-import com.soltag_seeker.ui.theme.GlassBorder
-import com.soltag_seeker.ui.theme.GlassCard
-import com.soltag_seeker.ui.theme.HairlineDivider
-import com.soltag_seeker.ui.theme.Obsidian
-import com.soltag_seeker.ui.theme.ObsidianSurface
-import com.soltag_seeker.ui.theme.SolanaEmerald
-import com.soltag_seeker.ui.theme.TextMuted
-import com.soltag_seeker.ui.theme.TextPrimary
-import com.soltag_seeker.ui.theme.TextSecondary
+import com.soltag_seeker.ui.theme.LocalSolTagColors
 
 @Composable
 fun CoinGeckoAttributionPill(modifier: Modifier = Modifier) {
+    val c = LocalSolTagColors.current
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(999.dp),
-        color = CoinGeckoLime.copy(alpha = 0.12f),
-        border = BorderStroke(0.75.dp, CoinGeckoLime.copy(alpha = 0.28f)),
+        color = c.lime.copy(alpha = if (c.isDark) 0.12f else 0.14f),
+        border = BorderStroke(0.75.dp, c.lime.copy(alpha = 0.30f)),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
@@ -96,12 +85,12 @@ fun CoinGeckoAttributionPill(modifier: Modifier = Modifier) {
                 modifier = Modifier
                     .size(5.dp)
                     .clip(CircleShape)
-                    .background(CoinGeckoLime),
+                    .background(c.lime),
             )
             Spacer(Modifier.width(5.dp))
             Text(
                 "Data by CoinGecko API",
-                color = CoinGeckoLime,
+                color = c.lime,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -110,10 +99,11 @@ fun CoinGeckoAttributionPill(modifier: Modifier = Modifier) {
     }
 }
 
-/** Ultra-clean, non-truncating live status indicator. */
+/** Ultra-clean, non-truncating live status indicator (adapts to Dark & Light Mode). */
 @Composable
 fun LiveBadge(isLive: Boolean, compact: Boolean = false, modifier: Modifier = Modifier) {
-    val color = if (isLive) SolanaEmerald else Amber
+    val c = LocalSolTagColors.current
+    val color = if (isLive) c.accent else c.amber
     val label = when {
         compact && isLive -> "LIVE"
         compact -> "CACHED"
@@ -124,7 +114,7 @@ fun LiveBadge(isLive: Boolean, compact: Boolean = false, modifier: Modifier = Mo
         modifier = modifier,
         shape = RoundedCornerShape(999.dp),
         color = color.copy(alpha = 0.12f),
-        border = BorderStroke(0.75.dp, color.copy(alpha = 0.25f)),
+        border = BorderStroke(0.75.dp, color.copy(alpha = 0.28f)),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -155,32 +145,38 @@ fun GlassCard(
     padding: Dp = 16.dp,
     content: @Composable () -> Unit,
 ) {
+    val c = LocalSolTagColors.current
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .border(0.75.dp, GlassBorder, RoundedCornerShape(22.dp)),
+            .border(0.75.dp, c.border, RoundedCornerShape(22.dp)),
         shape = RoundedCornerShape(22.dp),
-        color = GlassCard,
+        color = c.card,
+        shadowElevation = if (c.isDark) 0.dp else 2.dp,
     ) {
         Column(modifier = Modifier.padding(padding)) { content() }
     }
 }
 
-/** Revolut / Apple-style smooth segmented capsule switcher (replaces cluttered FilterChips). */
+/** Revolut / Apple-style smooth segmented capsule switcher (adapts to Dark & Light Mode). */
 @Composable
 fun LuxurySegmentedControl(
     options: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    accentColor: Color = SolanaEmerald,
+    accentColor: Color? = null,
 ) {
+    val c = LocalSolTagColors.current
+    val activeBg = accentColor ?: c.accent
+    val activeFg = if (accentColor == null) c.onAccent else if (c.isDark) Color(0xFF06080C) else Color.White
+
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(ObsidianSurface)
-            .border(0.75.dp, GlassBorder, RoundedCornerShape(16.dp))
+            .background(c.surface)
+            .border(0.75.dp, c.border, RoundedCornerShape(16.dp))
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -190,14 +186,14 @@ fun LuxurySegmentedControl(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (selected) accentColor else Color.Transparent)
+                    .background(if (selected) activeBg else Color.Transparent)
                     .clickable { onSelect(index) }
                     .padding(vertical = 10.dp, horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label,
-                    color = if (selected) Obsidian else TextSecondary,
+                    color = if (selected) activeFg else c.textSecondary,
                     fontSize = 12.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
@@ -208,28 +204,30 @@ fun LuxurySegmentedControl(
     }
 }
 
-/** Monochrome titanium pill chip — disciplined, minimal, never rainbow-noisy. */
+/** Monochrome pill chip — crisp in both Matte Obsidian Dark and Pearl Light Mode. */
 @Composable
 fun LuxuryPillChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    selectedColor: Color = SolanaEmerald,
+    selectedColor: Color? = null,
 ) {
+    val c = LocalSolTagColors.current
+    val tone = selectedColor ?: c.accent
     Surface(
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(999.dp),
-        color = if (selected) selectedColor.copy(alpha = 0.18f) else CarbonElevated.copy(alpha = 0.7f),
+        color = if (selected) tone.copy(alpha = if (c.isDark) 0.18f else 0.14f) else c.elevated,
         border = BorderStroke(
             width = if (selected) 1.dp else 0.75.dp,
-            color = if (selected) selectedColor else GlassBorder,
+            color = if (selected) tone else c.border,
         ),
     ) {
         Text(
             text = label,
-            color = if (selected) selectedColor else TextSecondary,
+            color = if (selected) tone else c.textSecondary,
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
@@ -245,6 +243,7 @@ fun FloatingStatusToast(
     message: String?,
     modifier: Modifier = Modifier,
 ) {
+    val c = LocalSolTagColors.current
     AnimatedVisibility(
         visible = !message.isNullOrBlank(),
         enter = fadeIn(tween(200)) + slideInVertically { it / 2 },
@@ -253,8 +252,8 @@ fun FloatingStatusToast(
     ) {
         Surface(
             shape = RoundedCornerShape(999.dp),
-            color = CarbonElevated.copy(alpha = 0.96f),
-            border = BorderStroke(0.75.dp, SolanaEmerald.copy(alpha = 0.45f)),
+            color = if (c.isDark) c.elevated.copy(alpha = 0.96f) else Color(0xFF0F172A),
+            border = BorderStroke(0.75.dp, c.accent.copy(alpha = 0.45f)),
             shadowElevation = 8.dp,
         ) {
             Row(
@@ -266,11 +265,11 @@ fun FloatingStatusToast(
                     modifier = Modifier
                         .size(7.dp)
                         .clip(CircleShape)
-                        .background(SolanaEmerald),
+                        .background(c.accent),
                 )
                 Text(
                     text = message.orEmpty(),
-                    color = TextPrimary,
+                    color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 2,
@@ -281,13 +280,14 @@ fun FloatingStatusToast(
     }
 }
 
-/** Searchable 26-Currency Bottom Sheet (Replaces noisy 26-chip scroll bars). */
+/** Searchable 26-Currency Bottom Sheet (adapts to Dark & Light Mode). */
 @Composable
 fun CurrencyPickerBottomSheet(
     activeCurrency: String,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val c = LocalSolTagColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
     val filtered = remember(query) {
@@ -301,7 +301,7 @@ fun CurrencyPickerBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = GlassCard,
+        containerColor = c.card,
     ) {
         Column(
             modifier = Modifier
@@ -312,24 +312,24 @@ fun CurrencyPickerBottomSheet(
         ) {
             Text(
                 "Select Currency (26 CoinGecko Spot Rates)",
-                color = TextPrimary,
+                color = c.textPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
             )
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search USD, IDR, JPY, KWD, EUR…", color = TextMuted, fontSize = 13.sp) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp)) },
+                placeholder = { Text("Search USD, IDR, JPY, KWD, EUR…", color = c.textMuted, fontSize = 13.sp) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = c.textMuted, modifier = Modifier.size(18.dp)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = SolanaEmerald,
-                    unfocusedBorderColor = GlassBorder,
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary,
-                    cursorColor = SolanaEmerald,
+                    focusedBorderColor = c.accent,
+                    unfocusedBorderColor = c.border,
+                    focusedTextColor = c.textPrimary,
+                    unfocusedTextColor = c.textPrimary,
+                    cursorColor = c.accent,
                 ),
             )
             Column(
@@ -344,7 +344,7 @@ fun CurrencyPickerBottomSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) SolanaEmerald.copy(alpha = 0.12f) else Color.Transparent)
+                            .background(if (selected) c.accent.copy(alpha = 0.12f) else Color.Transparent)
                             .clickable {
                                 onSelect(cur.code)
                                 onDismiss()
@@ -357,19 +357,19 @@ fun CurrencyPickerBottomSheet(
                             Text(cur.flag, fontSize = 18.sp)
                             Spacer(Modifier.width(12.dp))
                             Column {
-                                Text(cur.code, color = if (selected) SolanaEmerald else TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                Text(cur.name, color = TextSecondary, fontSize = 11.sp)
+                                Text(cur.code, color = if (selected) c.accent else c.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text(cur.name, color = c.textSecondary, fontSize = 11.sp)
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(cur.symbol.trim(), color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(cur.symbol.trim(), color = c.textMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             if (selected) {
                                 Spacer(Modifier.width(8.dp))
-                                Icon(Icons.Filled.Check, contentDescription = null, tint = SolanaEmerald, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Filled.Check, contentDescription = null, tint = c.accent, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
-                    HorizontalDivider(color = HairlineDivider, thickness = 0.5.dp)
+                    HorizontalDivider(color = c.divider, thickness = 0.5.dp)
                 }
             }
         }
@@ -377,22 +377,23 @@ fun CurrencyPickerBottomSheet(
 }
 
 @Composable
-fun KpiPill(label: String, value: String, tone: Color = TextPrimary, modifier: Modifier = Modifier) {
+fun KpiPill(label: String, value: String, tone: Color? = null, modifier: Modifier = Modifier) {
+    val c = LocalSolTagColors.current
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
-        color = CarbonElevated.copy(alpha = 0.7f),
-        border = BorderStroke(0.75.dp, GlassBorder),
+        color = c.elevated,
+        border = BorderStroke(0.75.dp, c.border),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(label, color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(label, color = c.textMuted, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             Spacer(Modifier.height(3.dp))
             Text(
                 value,
-                color = tone,
+                color = tone ?: c.textPrimary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 style = TextStyle(fontFeatureSettings = "tnum"),
@@ -410,16 +411,18 @@ fun SafetyScoreGauge(
     modifier: Modifier = Modifier,
     size: Dp = 136.dp,
 ) {
+    val c = LocalSolTagColors.current
     val color = when (verdict) {
-        SolTagEngine.SafetyVerdict.SAFE -> SolanaEmerald
-        SolTagEngine.SafetyVerdict.CAUTION -> Amber
-        SolTagEngine.SafetyVerdict.DANGER -> Crimson
+        SolTagEngine.SafetyVerdict.SAFE -> c.accent
+        SolTagEngine.SafetyVerdict.CAUTION -> c.amber
+        SolTagEngine.SafetyVerdict.DANGER -> c.crimson
     }
+    val trackColor = if (c.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.size(size)) {
             val stroke = Stroke(width = 12f, cap = StrokeCap.Round)
             drawArc(
-                color = Color.White.copy(alpha = 0.08f),
+                color = trackColor,
                 startAngle = 135f,
                 sweepAngle = 270f,
                 useCenter = false,
@@ -436,7 +439,7 @@ fun SafetyScoreGauge(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("$score", style = MaterialTheme.typography.displaySmall, color = color)
             Text(verdict.name, color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text("/ 100", color = TextSecondary, fontSize = 10.sp)
+            Text("/ 100", color = c.textSecondary, fontSize = 10.sp)
         }
     }
 }
@@ -448,13 +451,14 @@ fun SparklineChartCanvas(
     modifier: Modifier = Modifier,
 ) {
     if (points.size < 2) return
-    val lineColor = if (isPositive) SolanaEmerald else Crimson
+    val c = LocalSolTagColors.current
+    val lineColor = if (isPositive) c.accent else c.crimson
     Canvas(
         modifier = modifier
             .fillMaxWidth()
             .height(74.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(ObsidianSurface)
+            .background(c.surface)
             .padding(horizontal = 8.dp, vertical = 10.dp),
     ) {
         val minVal = points.minOrNull() ?: 0.0
@@ -498,6 +502,8 @@ fun SparklineChartCanvas(
 
 @Composable
 fun PulsingNfcRadarRing(modifier: Modifier = Modifier, size: Dp = 110.dp) {
+    val c = LocalSolTagColors.current
+    val accent = c.accent
     val transition = rememberInfiniteTransition(label = "nfc-radar")
     val scale by transition.animateFloat(
         initialValue = 0.55f,
@@ -513,18 +519,19 @@ fun PulsingNfcRadarRing(modifier: Modifier = Modifier, size: Dp = 110.dp) {
     )
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.size(size)) {
-            val c = center
-            drawCircle(color = SolanaEmerald.copy(alpha = alpha), radius = (size.toPx() / 2f) * scale, style = Stroke(width = 2.5f))
-            drawCircle(color = SolanaEmerald.copy(alpha = 0.2f), radius = size.toPx() * 0.32f, style = Stroke(width = 1.5f))
-            drawCircle(color = SolanaEmerald.copy(alpha = 0.1f), radius = size.toPx() * 0.45f, style = Stroke(width = 1.5f))
-            drawCircle(color = SolanaEmerald, radius = 8f, center = c)
-            drawCircle(color = Color.White, radius = 3.5f, center = c)
+            val ctr = center
+            drawCircle(color = accent.copy(alpha = alpha), radius = (size.toPx() / 2f) * scale, style = Stroke(width = 2.5f))
+            drawCircle(color = accent.copy(alpha = 0.22f), radius = size.toPx() * 0.32f, style = Stroke(width = 1.5f))
+            drawCircle(color = accent.copy(alpha = 0.12f), radius = size.toPx() * 0.45f, style = Stroke(width = 1.5f))
+            drawCircle(color = accent, radius = 8f, center = ctr)
+            drawCircle(color = Color.White, radius = 3.5f, center = ctr)
         }
     }
 }
 
 @Composable
-fun RowLabelValue(label: String, value: String, valueColor: Color = TextPrimary) {
+fun RowLabelValue(label: String, value: String, valueColor: Color? = null) {
+    val c = LocalSolTagColors.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -532,7 +539,7 @@ fun RowLabelValue(label: String, value: String, valueColor: Color = TextPrimary)
     ) {
         Text(
             label,
-            color = TextSecondary,
+            color = c.textSecondary,
             fontSize = 13.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -541,7 +548,7 @@ fun RowLabelValue(label: String, value: String, valueColor: Color = TextPrimary)
         Spacer(Modifier.width(12.dp))
         Text(
             value,
-            color = valueColor,
+            color = valueColor ?: c.textPrimary,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             style = TextStyle(fontFeatureSettings = "tnum"),

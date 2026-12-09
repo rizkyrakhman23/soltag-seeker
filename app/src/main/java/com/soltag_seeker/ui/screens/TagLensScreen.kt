@@ -103,20 +103,7 @@ import com.soltag_seeker.hardware.DeviceHardwareManager
 import com.soltag_seeker.ui.components.CurrencyPickerBottomSheet
 import com.soltag_seeker.ui.components.GlassCard
 import com.soltag_seeker.ui.components.LiveBadge
-import com.soltag_seeker.ui.theme.Amber
-import com.soltag_seeker.ui.theme.CarbonElevated
-import com.soltag_seeker.ui.theme.CoinGeckoLime
-import com.soltag_seeker.ui.theme.Crimson
-import com.soltag_seeker.ui.theme.GlassBorder
-import com.soltag_seeker.ui.theme.HairlineDivider
-import com.soltag_seeker.ui.theme.Obsidian
-import com.soltag_seeker.ui.theme.ObsidianSurface
-import com.soltag_seeker.ui.theme.SkyCyan
-import com.soltag_seeker.ui.theme.SolanaEmerald
-import com.soltag_seeker.ui.theme.SolanaPurple
-import com.soltag_seeker.ui.theme.TextMuted
-import com.soltag_seeker.ui.theme.TextPrimary
-import com.soltag_seeker.ui.theme.TextSecondary
+import com.soltag_seeker.ui.theme.LocalSolTagColors
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -135,6 +122,7 @@ fun TagLensScreen(
     strings: UiStrings,
     modifier: Modifier = Modifier,
 ) {
+    val c = LocalSolTagColors.current
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val hardware = remember { DeviceHardwareManager(context) }
@@ -195,7 +183,7 @@ fun TagLensScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Obsidian)
+            .background(c.bg)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -207,11 +195,11 @@ fun TagLensScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(strings.lensTitle, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(strings.lensTitle, style = MaterialTheme.typography.titleMedium, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     "${activeProfile.flag} ${activeProfile.code} • ${state.cultureSourceLabel}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = c.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clickable {
@@ -227,16 +215,16 @@ fun TagLensScreen(
                     currencySheetOpen = true
                 },
                 shape = RoundedCornerShape(999.dp),
-                color = CarbonElevated,
-                border = BorderStroke(0.75.dp, GlassBorder),
+                color = c.elevated,
+                border = BorderStroke(0.75.dp, c.border),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("${activeProfile.flag} ${activeProfile.code}", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${activeProfile.flag} ${activeProfile.code}", color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.width(2.dp))
-                    Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(15.dp))
+                    Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(15.dp))
                 }
             }
         }
@@ -248,7 +236,7 @@ fun TagLensScreen(
                     .fillMaxWidth()
                     .height(292.dp)
                     .clip(RoundedCornerShape(22.dp))
-                    .border(0.75.dp, if (state.ocrLocked) SolanaPurple else GlassBorder, RoundedCornerShape(22.dp))
+                    .border(0.75.dp, if (state.ocrLocked) c.purple else c.border, RoundedCornerShape(22.dp))
                     .background(Color.Black),
                 contentAlignment = Alignment.Center,
             ) {
@@ -329,9 +317,9 @@ fun TagLensScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Optical Lens", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("Optical Lens", color = c.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Spacer(Modifier.height(2.dp))
-                        Text("Receipts, price tags, 11 global QR rails & shopping screenshots.", color = TextSecondary, fontSize = 12.sp)
+                        Text("Receipts, price tags, 11 global QR rails & shopping screenshots.", color = c.textSecondary, fontSize = 12.sp)
                     }
                     Spacer(Modifier.width(8.dp))
                     LiveBadge(state.market?.isLive == true, compact = true)
@@ -349,7 +337,7 @@ fun TagLensScreen(
                             }
                         },
                         modifier = Modifier.weight(1f).height(46.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = SolanaEmerald, contentColor = Obsidian),
+                        colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
                         shape = RoundedCornerShape(14.dp),
                     ) {
                         Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -363,16 +351,16 @@ fun TagLensScreen(
                         },
                         modifier = Modifier.weight(1f).height(46.dp),
                         shape = RoundedCornerShape(14.dp),
-                        color = CarbonElevated,
-                        border = BorderStroke(0.75.dp, GlassBorder),
+                        color = c.elevated,
+                        border = BorderStroke(0.75.dp, c.border),
                     ) {
                         Row(
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Filled.Image, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(17.dp))
+                            Icon(Icons.Filled.Image, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(strings.pickScreenshot, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(strings.pickScreenshot, color = c.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -383,12 +371,12 @@ fun TagLensScreen(
         state.lastMarketplace?.let { mk ->
             GlassCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.ShoppingBag, contentDescription = null, tint = SolanaEmerald, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.ShoppingBag, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             "${mk.platformName} • ${mk.countryCode} (${mk.inferredCurrency})",
-                            color = TextPrimary,
+                            color = c.textPrimary,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 13.sp,
                             maxLines = 1,
@@ -396,7 +384,7 @@ fun TagLensScreen(
                         )
                         Text(
                             if (mk.detectedPrice != null) "Price read on-device" else "Enter exact item price in Pay/QR",
-                            color = TextSecondary,
+                            color = c.textSecondary,
                             fontSize = 11.sp,
                         )
                     }
@@ -412,11 +400,11 @@ fun TagLensScreen(
                         },
                         modifier = Modifier.fillMaxWidth().height(42.dp),
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(0.75.dp, CoinGeckoLime.copy(alpha = 0.5f)),
+                        border = BorderStroke(0.75.dp, c.lime.copy(alpha = 0.5f)),
                     ) {
-                        Icon(Icons.Filled.OpenInNew, contentDescription = null, tint = CoinGeckoLime, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Filled.OpenInNew, contentDescription = null, tint = c.lime, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(mk.voucherRailLabel, color = CoinGeckoLime, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(mk.voucherRailLabel, color = c.lime, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -426,8 +414,8 @@ fun TagLensScreen(
         lastBarcodeText?.let { code ->
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = CarbonElevated,
-                border = BorderStroke(0.75.dp, GlassBorder),
+                color = c.elevated,
+                border = BorderStroke(0.75.dp, c.border),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -436,14 +424,14 @@ fun TagLensScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Filled.QrCodeScanner, contentDescription = null, tint = SolanaEmerald, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Filled.QrCodeScanner, contentDescription = null, tint = c.accent, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(8.dp))
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                            Text(code, color = TextPrimary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(code, color = c.textPrimary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Surface(onClick = { lastBarcodeText = null }, color = Color.Transparent) {
-                        Icon(Icons.Filled.Close, contentDescription = "Clear", tint = TextMuted, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.Close, contentDescription = "Clear", tint = c.textMuted, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -453,8 +441,8 @@ fun TagLensScreen(
         GlassCard {
             if (tag == null) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(strings.readyToScanTitle, color = SolanaEmerald, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                    Text(strings.readyToScanHint, color = TextSecondary, fontSize = 12.sp, lineHeight = 18.sp)
+                    Text(strings.readyToScanTitle, color = c.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Text(strings.readyToScanHint, color = c.textSecondary, fontSize = 12.sp, lineHeight = 18.sp)
                 }
             } else {
                 Row(
@@ -471,7 +459,7 @@ fun TagLensScreen(
                         }
                         Text(
                             headerBadge,
-                            color = SolanaEmerald,
+                            color = c.accent,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp,
@@ -482,14 +470,14 @@ fun TagLensScreen(
                             Text(
                                 SolTagEngine.formatFiat(tag.amount, tag.currency),
                                 style = MaterialTheme.typography.displaySmall,
-                                color = TextPrimary,
+                                color = c.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Text(
                             state.lastGlobalQr?.let { "${it.merchantName} • ${it.merchantCity}" } ?: tag.rawMatch,
-                            color = TextMuted,
+                            color = c.textMuted,
                             fontSize = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -503,14 +491,14 @@ fun TagLensScreen(
                             liveOcrPreview = null
                         },
                         shape = RoundedCornerShape(999.dp),
-                        color = CarbonElevated,
-                        border = BorderStroke(0.75.dp, GlassBorder),
+                        color = c.elevated,
+                        border = BorderStroke(0.75.dp, c.border),
                     ) {
-                        Text(strings.clearLabel, color = TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                        Text(strings.clearLabel, color = c.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                HorizontalDivider(color = HairlineDivider, thickness = 0.75.dp)
+                HorizontalDivider(color = c.divider, thickness = 0.75.dp)
                 Spacer(Modifier.height(8.dp))
 
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -522,11 +510,11 @@ fun TagLensScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(item.symbol, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                    Text(item.symbol, color = c.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         if (item.isStock) "${item.label} • RWA" else item.label,
-                                        color = TextMuted,
+                                        color = c.textMuted,
                                         fontSize = 11.sp,
                                         maxLines = 1,
                                     )
@@ -534,7 +522,7 @@ fun TagLensScreen(
                                 Text(
                                     if (item.isStock) "${SolTagEngine.formatCrypto(item.amount, item.symbol)} sh"
                                     else "${SolTagEngine.formatCrypto(item.amount, item.symbol)} ${item.symbol}",
-                                    color = if (item.symbol == "SOL") SolanaEmerald else TextPrimary,
+                                    color = if (item.symbol == "SOL") c.accent else c.textPrimary,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 14.sp,
                                     style = TextStyle(fontFeatureSettings = "tnum"),
@@ -548,13 +536,13 @@ fun TagLensScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("XAU", color = Amber, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                    Text("XAU", color = c.amber, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Gold Spot", color = TextMuted, fontSize = 11.sp)
+                                    Text("Gold Spot", color = c.textMuted, fontSize = 11.sp)
                                 }
                                 Text(
                                     "${"%.3f".format(Locale.US, gold.grams)} g (${"%.4f".format(Locale.US, gold.troyOz)} oz)",
-                                    color = Amber,
+                                    color = c.amber,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp,
                                     style = TextStyle(fontFeatureSettings = "tnum"),
@@ -568,14 +556,14 @@ fun TagLensScreen(
                 val fxSave = SolTagEngine.formatFiat(tag.amount * 0.035, tag.currency)
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = ObsidianSurface,
-                    border = BorderStroke(0.75.dp, HairlineDivider),
+                    color = c.surface,
+                    border = BorderStroke(0.75.dp, c.divider),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             "${strings.fxSavingsPrefix} $fxSave",
-                            color = CoinGeckoLime,
+                            color = c.lime,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                         )
@@ -583,7 +571,7 @@ fun TagLensScreen(
                             Text(
                                 "SOL 24h ${"%+.2f%%".format(Locale.US, chg)} • " +
                                     if (chg >= 0) "Higher SOL purchasing power today" else "USDC keeps fiat parity today",
-                                color = TextMuted,
+                                color = c.textMuted,
                                 fontSize = 10.sp,
                             )
                         }
@@ -601,7 +589,7 @@ fun TagLensScreen(
                 viewModel.sendCurrentTagToSplitPay()
             },
             modifier = Modifier.fillMaxWidth().height(52.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = SolanaEmerald, contentColor = Obsidian),
+            colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
             shape = RoundedCornerShape(16.dp),
         ) {
             Text(strings.sendToSplitCta, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -634,6 +622,7 @@ private fun TagLensOverlay(
     onToggleLock: () -> Unit,
     onCloseCamera: () -> Unit,
 ) {
+    val c = LocalSolTagColors.current
     val transition = rememberInfiniteTransition(label = "ocr-laser")
     val y by transition.animateFloat(
         initialValue = 0f,
@@ -641,7 +630,7 @@ private fun TagLensOverlay(
         animationSpec = infiniteRepeatable(tween(2100), RepeatMode.Reverse),
         label = "ocr-y",
     )
-    val reticleColor = if (isLocked) SolanaPurple else SolanaEmerald
+    val reticleColor = if (isLocked) c.purple else c.accent
 
     Box(modifier = Modifier.fillMaxSize().padding(14.dp)) {
         // Precision L-Bracket reticles drawn cleanly on Canvas
@@ -667,7 +656,7 @@ private fun TagLensOverlay(
                     .fillMaxWidth()
                     .height(1.5.dp)
                     .offset(y = (220 * y).dp)
-                    .background(SolanaEmerald.copy(alpha = 0.75f)),
+                    .background(c.accent.copy(alpha = 0.75f)),
             )
         }
 
@@ -679,26 +668,26 @@ private fun TagLensOverlay(
             Surface(
                 onClick = onToggleTorch,
                 shape = RoundedCornerShape(999.dp),
-                color = Obsidian.copy(alpha = 0.78f),
-                border = BorderStroke(0.75.dp, if (torchOn) Amber else Color.White.copy(alpha = 0.2f)),
+                color = Color(0xFF06080C).copy(alpha = 0.78f),
+                border = BorderStroke(0.75.dp, if (torchOn) c.amber else Color.White.copy(alpha = 0.2f)),
             ) {
                 Icon(
                     if (torchOn) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
                     contentDescription = "Flash",
-                    tint = if (torchOn) Amber else TextPrimary,
+                    tint = if (torchOn) c.amber else Color.White,
                     modifier = Modifier.padding(8.dp).size(17.dp),
                 )
             }
             Surface(
                 onClick = onCloseCamera,
                 shape = RoundedCornerShape(999.dp),
-                color = Obsidian.copy(alpha = 0.78f),
+                color = Color(0xFF06080C).copy(alpha = 0.78f),
                 border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.2f)),
             ) {
                 Icon(
                     Icons.Filled.Close,
                     contentDescription = "Close Camera",
-                    tint = TextPrimary,
+                    tint = Color.White,
                     modifier = Modifier.padding(8.dp).size(17.dp),
                 )
             }
@@ -710,10 +699,10 @@ private fun TagLensOverlay(
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             if (!liveSnippet.isNullOrBlank()) {
-                Surface(shape = RoundedCornerShape(8.dp), color = Obsidian.copy(alpha = 0.78f)) {
+                Surface(shape = RoundedCornerShape(8.dp), color = Color(0xFF06080C).copy(alpha = 0.78f)) {
                     Text(
                         liveSnippet,
-                        color = Amber,
+                        color = c.amber,
                         fontSize = 10.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -725,7 +714,7 @@ private fun TagLensOverlay(
                 Surface(
                     onClick = onToggleLock,
                     shape = RoundedCornerShape(999.dp),
-                    color = Obsidian.copy(alpha = 0.88f),
+                    color = Color(0xFF06080C).copy(alpha = 0.88f),
                     border = BorderStroke(1.dp, reticleColor),
                 ) {
                     Row(
@@ -741,7 +730,7 @@ private fun TagLensOverlay(
                         Spacer(Modifier.width(6.dp))
                         Text(
                             "$detectedLabel • ${if (isLocked) "Resume" else "Freeze"}",
-                            color = TextPrimary,
+                            color = Color.White,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -751,12 +740,12 @@ private fun TagLensOverlay(
             } else {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = Obsidian.copy(alpha = 0.78f),
+                    color = Color(0xFF06080C).copy(alpha = 0.78f),
                     border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
                 ) {
                     Text(
                         "Receipt • Price Tag • QRIS / UPI / Pix / SEPA • Loan QR",
-                        color = TextSecondary,
+                        color = Color(0xFFCBD5E1),
                         fontSize = 10.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

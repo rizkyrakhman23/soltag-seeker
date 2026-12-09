@@ -3,6 +3,7 @@ package com.soltag_seeker.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.soltag_seeker.domain.AppLanguage
+import com.soltag_seeker.domain.AppThemeMode
 import com.soltag_seeker.domain.RegionalCultureEngine
 import com.soltag_seeker.domain.SolTagEngine
 import kotlinx.coroutines.Dispatchers
@@ -112,6 +113,16 @@ class CoinGeckoRepository(context: Context) {
     fun savedCurrency(): String? = prefs.getString("active_currency", null)?.trim()?.takeIf { it.isNotEmpty() }
     fun saveCurrency(currency: String) {
         prefs.edit().putString("active_currency", currency.uppercase(Locale.US)).apply()
+    }
+
+    fun savedThemeMode(): AppThemeMode = AppThemeMode.fromCode(prefs.getString("theme_mode", "dark"))
+    fun saveThemeMode(mode: AppThemeMode) {
+        prefs.edit().putString("theme_mode", mode.code).apply()
+    }
+
+    fun savedBalanceHidden(): Boolean = prefs.getBoolean("balance_hidden", false)
+    fun saveBalanceHidden(hidden: Boolean) {
+        prefs.edit().putBoolean("balance_hidden", hidden).apply()
     }
 
     fun saveSettings(baseUrl: String, apiKey: String) {
