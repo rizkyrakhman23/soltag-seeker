@@ -126,7 +126,7 @@ fun XRayRadarScreen(
         }
         val title = "SolTag Alert: ${pool.symbol} ${"%+.1f".format(Locale.US, pool.priceChange24h)}% (24h)"
         val body = "${pool.name} on ${pool.dex} • Liq ${SolTagEngine.formatUsd(pool.liquidityUsd)} • Data by CoinGecko API"
-        hardware.showAlertNotification(title, body, targetTab = 2)
+        hardware.showAlertNotification(title, body, targetTab = 3)
         hardware.vibrateSuccess()
         viewModel.setAlertMessage("Live push alert fired for ${pool.symbol} — check your status bar.")
     }

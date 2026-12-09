@@ -4,6 +4,7 @@ import com.soltag_seeker.domain.AppLanguage
 import com.soltag_seeker.domain.GlobalCommerceAndSolanaEngine
 import com.soltag_seeker.domain.GlobalLocalization
 import com.soltag_seeker.domain.RegionalCultureEngine
+import com.soltag_seeker.domain.SocialLoanEngine
 import com.soltag_seeker.domain.SolTagEngine
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -278,6 +279,60 @@ class SolTagEngineTest {
         assertEquals(SolTagEngine.SafetyVerdict.DANGER, rug.verdict)
         assertTrue(rug.reasons.any { it.contains("Mint Authority ACTIVE") })
         assertFalse(rug.reasons.any { it.contains("$$") })
+    }
+
+    // ------------------------------------------------------------------
+    // 9) P2P Social Lending, Installments, Bidirectional QR & Full Payoff (LUNAS)
+    // ------------------------------------------------------------------
+    @Test
+    fun socialLoan_handlesInterestInstallmentsBidirectionalQrAndFullPayoff() {
+        // Loan Rp 100,000 + 5% interest = Rp 105,000 split into 4 monthly installments = Rp 26,250/x
+        val terms = SocialLoanEngine.calculateTerms(100_000.0, 5.0, 4, "IDR")
+        assertEquals(5_000.0, terms.totalInterestFiat, 0.01)
+        assertEquals(105_000.0, terms.totalRepayableFiat, 0.01)
+        assertEquals(26_250.0, terms.perInstallmentFiat, 0.01)
+
+        // Bidirectional QR Handshake: Lender creates QR -> Scanner becomes BORROWER automatically!
+        val qr = SocialLoanEngine.encodeLoanContractQr(
+            id = "LN100",
+            creatorRole = SocialLoanEngine.LoanRole.LENDER,
+            creatorName = "Kakak",
+            creatorWallet = SolTagEngine.JUP_MINT,
+            currency = "IDR",
+            principalFiat = 100_000.0,
+            interestPercent = 5.0,
+            scheduleType = SocialLoanEngine.ScheduleType.MONTHLY,
+            installmentCount = 4,
+        )
+        val parsed = SocialLoanEngine.parseLoanContractQr(qr)
+        assertNotNull(parsed)
+        assertEquals(SocialLoanEngine.LoanRole.LENDER, parsed!!.creatorRole)
+        assertEquals(SocialLoanEngine.LoanRole.BORROWER, parsed.scannerRole)
+        assertEquals(100_000.0, parsed.principalFiat, 0.01)
+
+        // Create borrower ledger entry, pay 1 installment, then pay off full early (LUNAS)
+        val loan = SocialLoanEngine.createAgreement(
+            role = SocialLoanEngine.LoanRole.BORROWER,
+            counterpartyName = "Kakak",
+            lenderWallet = SolTagEngine.JUP_MINT,
+            borrowerWallet = SolTagEngine.USDC_MINT,
+            currency = "IDR",
+            principalFiat = 100_000.0,
+            interestPercent = 5.0,
+            scheduleType = SocialLoanEngine.ScheduleType.FLEXIBLE,
+            installmentCount = 4,
+        )
+        val afterFirst = SocialLoanEngine.applyPayment(loan, 26_250.0, 0.025, "tx1")
+        assertEquals(SocialLoanEngine.LoanStatus.ACTIVE, afterFirst.status)
+        assertEquals(1, afterFirst.installmentsPaid)
+        assertEquals(3, afterFirst.remainingInstallments)
+        assertEquals(78_750.0, afterFirst.remainingFiat, 0.01)
+
+        val paidOff = SocialLoanEngine.applyFullPayoff(afterFirst, 0.075, "txFull")
+        assertEquals(SocialLoanEngine.LoanStatus.PAID_OFF, paidOff.status)
+        assertEquals(0.0, paidOff.remainingFiat, 0.01)
+        assertEquals(0, paidOff.remainingInstallments)
+        assertEquals(2, paidOff.payments.size)
     }
 
     private fun hexToBytes(hex: String): ByteArray =

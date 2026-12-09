@@ -43,15 +43,15 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Rename APK for release
-        run: cp app/build/outputs/apk/debug/app-debug.apk SolTag-v2.0.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk SolTag-v2.1.apk
 
       - name: Publish GitHub Release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.${{ github.run_number }}
-          name: SolTag v2.0.${{ github.run_number }}
-          files: SolTag-v2.0.apk
+          tag_name: v2.1.${{ github.run_number }}
+          name: SolTag v2.1.${{ github.run_number }}
+          files: SolTag-v2.1.apk
           body: |
             **SolTag v2.0 — Global Real-World Crypto Companion (16 Languages + RTL Arabic, 26 CoinGecko Currencies + Gold XAU, 11 Global QR Rails, 12+ Marketplaces Share Sheet, Atomic Direct-to-Server Tip & Ed25519 Digital Cash Tip Pass)**
             Built on the official Solana Mobile `kotlin-compose-minimal` template (`SeekerConnect 0.2.0`).

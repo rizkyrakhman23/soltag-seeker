@@ -35,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Settings
@@ -75,6 +76,7 @@ import com.soltag_seeker.ui.components.CoinGeckoAttributionPill
 import com.soltag_seeker.ui.components.SolTagBrandMark
 import com.soltag_seeker.ui.components.SolTagSplashBumper
 import com.soltag_seeker.ui.screens.NfcSplitPayScreen
+import com.soltag_seeker.ui.screens.SocialLendScreen
 import com.soltag_seeker.ui.screens.TagLensScreen
 import com.soltag_seeker.ui.screens.WalletSeekerScreen
 import com.soltag_seeker.ui.screens.XRayRadarScreen
@@ -200,12 +202,24 @@ class MainActivity : ComponentActivity() {
                                             )
                                         },
                                         onFundTipPass = { viewModel.fundTipPassOnlyOnChain(this@MainActivity) },
+                                        onFundPayTransferPass = { viewModel.fundPayTransferPassOnChain(this@MainActivity) },
                                         onSignSplitPayment = { uri, label, ways ->
                                             viewModel.signSplitPayIntent(this@MainActivity, uri, label, ways)
                                         },
                                         onConnectWallet = { viewModel.connect(this@MainActivity) },
                                     )
-                                    2 -> XRayRadarScreen(
+                                    2 -> SocialLendScreen(
+                                        viewModel = viewModel,
+                                        strings = strings,
+                                        onAcceptScannedLoan = { parsed, fundOnChain ->
+                                            viewModel.acceptScannedLoanQr(this@MainActivity, parsed, fundOnChain)
+                                        },
+                                        onPayLoan = { loanId, customFiat, fullPayoff, onChain ->
+                                            viewModel.payLoanInstallment(this@MainActivity, loanId, customFiat, fullPayoff, onChain)
+                                        },
+                                        onConnectWallet = { viewModel.connect(this@MainActivity) },
+                                    )
+                                    3 -> XRayRadarScreen(
                                         viewModel = viewModel,
                                         onSignAudit = { audit, score ->
                                             viewModel.signAuditReceipt(this@MainActivity, audit, score)
@@ -484,6 +498,7 @@ private fun FloatingBottomNav(
     val items = listOf(
         NavItem(strings.navLens, Icons.Filled.DocumentScanner),
         NavItem(strings.navSplit, Icons.Filled.Nfc),
+        NavItem(strings.navLend, Icons.Filled.Handshake),
         NavItem(strings.navXRay, Icons.Filled.Radar),
         NavItem(strings.navWallet, Icons.Filled.AccountBalanceWallet),
     )
@@ -517,7 +532,7 @@ private fun FloatingBottomNav(
                 Text(
                     item.label,
                     color = if (isSelected) SolanaEmerald else TextMuted,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,

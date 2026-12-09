@@ -14,6 +14,7 @@ import com.solanamobile.seekerconnect.android.MwaSeekerLink
 import com.solanamobile.seekerconnect.android.SharedPreferencesAuthorizationCache
 import com.solanamobile.seekerconnect.compose.SeekerConnectDialogState
 import com.soltag_seeker.data.CoinGeckoRepository
+import com.soltag_seeker.data.LoanStorageRepository
 import com.soltag_seeker.data.MarketSnapshot
 import com.soltag_seeker.data.MintAuthorityInfo
 import com.soltag_seeker.data.SeekerPerks
@@ -24,6 +25,7 @@ import com.soltag_seeker.data.TrendingPool
 import com.soltag_seeker.domain.AppLanguage
 import com.soltag_seeker.domain.GlobalCommerceAndSolanaEngine
 import com.soltag_seeker.domain.RegionalCultureEngine
+import com.soltag_seeker.domain.SocialLoanEngine
 import com.soltag_seeker.domain.SolTagEngine
 import com.soltag_seeker.hardware.DeviceHardwareManager
 import com.soltag_seeker.hardware.GeoCurrencyResult
@@ -80,6 +82,12 @@ data class SolTagUiState(
     val serverWalletInput: String = "",
     val activeTipPass: GlobalCommerceAndSolanaEngine.DigitalCashTipPass? = null,
     val tipPassFundedSignature: String? = null,
+    // Dual-Mode QR: Pull-Safe Pay/Transfer Pass QR (Show QR on our phone -> cashier/friend scans to receive exact amount!)
+    val activePayTransferPass: GlobalCommerceAndSolanaEngine.DigitalCashTipPass? = null,
+    val payTransferPassFundedSig: String? = null,
+    // Tab 3 (index 2): P2P Social Lending & Installments (Persisted On-Device Ledger)
+    val loans: List<SocialLoanEngine.LoanAgreement> = emptyList(),
+    val pendingScannedLoanQr: SocialLoanEngine.ParsedLoanQr? = null,
     // NFC Write / Read (Real Hardware ReaderMode)
     val pendingNfcWriteUri: String? = null,
     val nfcStatus: String? = null,
@@ -97,6 +105,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val dialogs = SeekerConnectDialogState()
 
     private val repository = CoinGeckoRepository(application)
+    private val loanStorage = LoanStorageRepository(application)
     private val rpcClient = SolanaRpcClient()
     private val hardware = DeviceHardwareManager(application)
 
@@ -132,6 +141,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 menuTaxDeltaPercent = 0.0,
                 tipPercent = profile.defaultTipPercent,
                 detectedTag = null,
+                loans = loanStorage.loadLoans(),
             )
         }
         seekerConnect.authorization
@@ -264,6 +274,241 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearTipPass() {
         _uiState.update { it.copy(activeTipPass = null, tipPassFundedSignature = null) }
+    }
+
+    // ------------------------------------------------------------------
+    // Dual-Mode QR: Pull-Safe Pay / Transfer Pass QR (Show QR -> Receiver scans to claim exact amount!)
+    // ------------------------------------------------------------------
+    fun generatePayTransferPass(amountSol: Double, amountFiatLabel: String) {
+        val safeSol = amountSol.coerceAtLeast(0.0001)
+        val pass = GlobalCommerceAndSolanaEngine.generateDigitalCashTipPass(
+            tipAmountSol = safeSol,
+            tipAmountFiatLabel = amountFiatLabel,
+            cluster = "devnet",
+        )
+        _uiState.update {
+            it.copy(
+                activePayTransferPass = pass,
+                payTransferPassFundedSig = null,
+                message = "Pay/Transfer QR created for $amountFiatLabel (${SolTagEngine.shortAddress(pass.publicKeyBase58)}). Fund it via Seeker Connect so the receiver can scan & claim exact funds safely (main wallet stays 100% protected).",
+            )
+        }
+    }
+
+    fun fundPayTransferPassOnChain(host: ComponentActivity) = host.lifecycleScope.launch {
+        val pass = _uiState.value.activePayTransferPass ?: return@launch
+        perform {
+            val payer = checkNotNull(_uiState.value.address) { "Connect wallet first." }
+            val lamports = GlobalCommerceAndSolanaEngine.solToLamports(pass.tipAmountSol).coerceAtLeast(10_000L)
+            val blockhash = rpcClient.getLatestBlockhash(SolanaRpcClient.DEVNET_URL)
+                ?: throw IllegalStateException("Solana Devnet RPC unreachable.")
+            val txBytes = GlobalCommerceAndSolanaEngine.buildSolTransferTransaction(
+                payerBase58 = payer,
+                recentBlockhashBase58 = blockhash,
+                legs = listOf(GlobalCommerceAndSolanaEngine.SolTransferLeg(pass.publicKeyBase58, lamports)),
+            )
+            val sigBytes = seekerConnect.signAndSendTransactions(host, listOf(txBytes)).single()
+            val sigBase58 = Base58.encodeToString(sigBytes)
+            _uiState.update { it.copy(lastSignature = sigBase58, payTransferPassFundedSig = sigBase58) }
+            refreshBalance()
+            "Pay/Transfer QR funded on-chain! Ready to be scanned. Tx: $sigBase58"
+        }
+    }
+
+    fun clearPayTransferPass() {
+        _uiState.update { it.copy(activePayTransferPass = null, payTransferPassFundedSig = null) }
+    }
+
+    // ------------------------------------------------------------------
+    // P2P Social Lending & Installments (Lend / Borrow, Scan / Be Scanned, Pay 1x or Pay Off Full!)
+    // ------------------------------------------------------------------
+    fun onLoanContractQrScanned(parsed: SocialLoanEngine.ParsedLoanQr) {
+        _uiState.update {
+            it.copy(
+                pendingScannedLoanQr = parsed,
+                activeTab = 2,
+                message = "Loan agreement QR scanned from ${parsed.creatorName}: ${SolTagEngine.formatFiat(parsed.principalFiat, parsed.currency)} (${parsed.installmentCount}x ${parsed.scheduleType.label}, ${parsed.interestPercent}% interest).",
+            )
+        }
+    }
+
+    fun dismissScannedLoanQr() {
+        _uiState.update { it.copy(pendingScannedLoanQr = null) }
+    }
+
+    fun createAndSaveLoan(
+        role: SocialLoanEngine.LoanRole,
+        counterpartyName: String,
+        counterpartyWallet: String,
+        currency: String,
+        principalFiat: Double,
+        interestPercent: Double,
+        scheduleType: SocialLoanEngine.ScheduleType,
+        installmentCount: Int,
+        id: String,
+        fundingTxSignature: String? = null,
+    ) {
+        val myWallet = _uiState.value.address ?: SolTagEngine.WRAPPED_SOL_MINT
+        val cleanCounterparty = counterpartyWallet.trim().takeIf { SolTagEngine.isValidBase58Address(it) } ?: SolTagEngine.WRAPPED_SOL_MINT
+        val lenderWallet = if (role == SocialLoanEngine.LoanRole.LENDER) myWallet else cleanCounterparty
+        val borrowerWallet = if (role == SocialLoanEngine.LoanRole.BORROWER) myWallet else cleanCounterparty
+
+        val agreement = SocialLoanEngine.createAgreement(
+            role = role,
+            counterpartyName = counterpartyName,
+            lenderWallet = lenderWallet,
+            borrowerWallet = borrowerWallet,
+            currency = currency,
+            principalFiat = principalFiat,
+            interestPercent = interestPercent,
+            scheduleType = scheduleType,
+            installmentCount = installmentCount,
+            initialStatus = SocialLoanEngine.LoanStatus.ACTIVE,
+            fundingTxSignature = fundingTxSignature,
+            id = id,
+        )
+        val updated = listOf(agreement) + _uiState.value.loans.filterNot { it.id == agreement.id }
+        loanStorage.saveLoans(updated)
+        _uiState.update {
+            it.copy(
+                loans = updated,
+                pendingScannedLoanQr = null,
+                message = "Loan recorded (${agreement.id}): ${SolTagEngine.formatFiat(agreement.totalRepayableFiat, agreement.currency)} (${agreement.installmentCount}x ${agreement.scheduleType.label}).",
+            )
+        }
+    }
+
+    /**
+     * Accepts a scanned P2P loan QR:
+     * - If I am the LENDER and `fundOnChain = true`, executes real SOL transfer to Borrower via Seeker Connect first!
+     * - If I am the BORROWER, records the received loan & installment schedule immediately so I can pay per installment or pay off full!
+     */
+    fun acceptScannedLoanQr(
+        host: ComponentActivity,
+        parsed: SocialLoanEngine.ParsedLoanQr,
+        fundOnChain: Boolean,
+    ) = host.lifecycleScope.launch {
+        val myRole = parsed.scannerRole
+        if (myRole == SocialLoanEngine.LoanRole.LENDER && fundOnChain) {
+            perform {
+                val payer = checkNotNull(_uiState.value.address) { "Connect wallet to fund loan on-chain." }
+                val solPrice = _uiState.value.market?.quote("SOL")?.priceIn(parsed.currency) ?: 0.0
+                val principalSol = if (solPrice > 0) (parsed.principalFiat / solPrice) else 0.01
+                val lamports = GlobalCommerceAndSolanaEngine.solToLamports(principalSol).coerceAtLeast(10_000L)
+                val blockhash = rpcClient.getLatestBlockhash(SolanaRpcClient.DEVNET_URL)
+                    ?: throw IllegalStateException("Solana Devnet RPC unreachable.")
+                val txBytes = GlobalCommerceAndSolanaEngine.buildSolTransferTransaction(
+                    payerBase58 = payer,
+                    recentBlockhashBase58 = blockhash,
+                    legs = listOf(GlobalCommerceAndSolanaEngine.SolTransferLeg(parsed.creatorWallet, lamports)),
+                )
+                val sigBytes = seekerConnect.signAndSendTransactions(host, listOf(txBytes)).single()
+                val sigBase58 = Base58.encodeToString(sigBytes)
+                createAndSaveLoan(
+                    role = myRole,
+                    counterpartyName = parsed.creatorName,
+                    counterpartyWallet = parsed.creatorWallet,
+                    currency = parsed.currency,
+                    principalFiat = parsed.principalFiat,
+                    interestPercent = parsed.interestPercent,
+                    scheduleType = parsed.scheduleType,
+                    installmentCount = parsed.installmentCount,
+                    id = parsed.id,
+                    fundingTxSignature = sigBase58,
+                )
+                refreshBalance()
+                "Loan funded on-chain to ${parsed.creatorName}! Tx: $sigBase58"
+            }
+        } else {
+            createAndSaveLoan(
+                role = myRole,
+                counterpartyName = parsed.creatorName,
+                counterpartyWallet = parsed.creatorWallet,
+                currency = parsed.currency,
+                principalFiat = parsed.principalFiat,
+                interestPercent = parsed.interestPercent,
+                scheduleType = parsed.scheduleType,
+                installmentCount = parsed.installmentCount,
+                id = parsed.id,
+                fundingTxSignature = null,
+            )
+        }
+    }
+
+    /**
+     * Pays 1 installment, a custom flexible amount, OR pays off the entire remaining balance ("Lunasi Semua")!
+     * Supports both real on-chain SOL transfer via Seeker Connect AND recording offline/cash settlement.
+     */
+    fun payLoanInstallment(
+        host: ComponentActivity,
+        loanId: String,
+        customAmountFiat: Double? = null,
+        fullPayoff: Boolean = false,
+        executeOnChain: Boolean = true,
+    ) = host.lifecycleScope.launch {
+        val loan = _uiState.value.loans.firstOrNull { it.id == loanId } ?: return@launch
+        val payFiat = when {
+            fullPayoff -> loan.remainingFiat
+            customAmountFiat != null && customAmountFiat > 0.0 -> minOf(customAmountFiat, loan.remainingFiat)
+            else -> loan.nextDueFiat
+        }
+        if (payFiat <= 0.0) return@launch
+        val solPrice = _uiState.value.market?.quote("SOL")?.priceIn(loan.currency) ?: 0.0
+        val paySol = if (solPrice > 0.0) (payFiat / solPrice) else 0.0
+
+        if (executeOnChain && _uiState.value.address != null && SolTagEngine.isValidBase58Address(loan.lenderWallet)) {
+            perform {
+                val payer = checkNotNull(_uiState.value.address)
+                val lamports = GlobalCommerceAndSolanaEngine.solToLamports(paySol).coerceAtLeast(10_000L)
+                val blockhash = rpcClient.getLatestBlockhash(SolanaRpcClient.DEVNET_URL)
+                    ?: throw IllegalStateException("Solana Devnet RPC unreachable.")
+                val txBytes = GlobalCommerceAndSolanaEngine.buildSolTransferTransaction(
+                    payerBase58 = payer,
+                    recentBlockhashBase58 = blockhash,
+                    legs = listOf(GlobalCommerceAndSolanaEngine.SolTransferLeg(loan.lenderWallet, lamports)),
+                )
+                val sigBytes = seekerConnect.signAndSendTransactions(host, listOf(txBytes)).single()
+                val sigBase58 = Base58.encodeToString(sigBytes)
+                val updatedLoan = if (fullPayoff) {
+                    SocialLoanEngine.applyFullPayoff(loan, paySol, sigBase58)
+                } else {
+                    SocialLoanEngine.applyPayment(loan, payFiat, paySol, sigBase58, "On-Chain Installment")
+                }
+                val newList = _uiState.value.loans.map { if (it.id == loanId) updatedLoan else it }
+                loanStorage.saveLoans(newList)
+                _uiState.update { it.copy(loans = newList, lastSignature = sigBase58) }
+                refreshBalance()
+                if (updatedLoan.status == SocialLoanEngine.LoanStatus.PAID_OFF) {
+                    "✓ LOAN PAID OFF (LUNAS)! Tx: $sigBase58"
+                } else {
+                    "Installment paid (${SolTagEngine.formatFiat(payFiat, loan.currency)}) • Tx: $sigBase58"
+                }
+            }
+        } else {
+            val updatedLoan = if (fullPayoff) {
+                SocialLoanEngine.applyFullPayoff(loan, paySol, null)
+            } else {
+                SocialLoanEngine.applyPayment(loan, payFiat, paySol, null, "Recorded Payment")
+            }
+            val newList = _uiState.value.loans.map { if (it.id == loanId) updatedLoan else it }
+            loanStorage.saveLoans(newList)
+            _uiState.update {
+                it.copy(
+                    loans = newList,
+                    message = if (updatedLoan.status == SocialLoanEngine.LoanStatus.PAID_OFF) {
+                        "✓ Loan ${loan.id} marked PAID OFF (LUNAS)!"
+                    } else {
+                        "Payment recorded: ${SolTagEngine.formatFiat(payFiat, loan.currency)} (${updatedLoan.remainingInstallments}x left)."
+                    },
+                )
+            }
+        }
+    }
+
+    fun deleteLoan(loanId: String) {
+        val updated = _uiState.value.loans.filterNot { it.id == loanId }
+        loanStorage.saveLoans(updated)
+        _uiState.update { it.copy(loans = updated) }
     }
 
     fun signSplitPayIntent(host: ComponentActivity, solanaPayUri: String, fiatLabel: String, splitWays: Int) =
@@ -452,6 +697,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun handleSharedText(text: String) {
+        // 0) Check P2P Social Loan Agreement QR/Text first
+        val loanQr = SocialLoanEngine.parseLoanContractQr(text)
+        if (loanQr != null) {
+            onLoanContractQrScanned(loanQr)
+            return
+        }
         // 1) Check Solana Pay URI first
         val solPay = SolTagEngine.parseSolanaPayUri(text)
         if (solPay != null && solPay.amount != null) {
@@ -585,7 +836,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectTab(index: Int) {
-        _uiState.update { it.copy(activeTab = index.coerceIn(0, 3)) }
+        _uiState.update { it.copy(activeTab = index.coerceIn(0, 4)) }
     }
 
     fun onHardwareNfcScanned(report: NfcScanReport) {
@@ -628,7 +879,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 auditLoading = true,
-                activeTab = if (switchToXRayTab) 2 else it.activeTab,
+                activeTab = if (switchToXRayTab) 3 else it.activeTab,
             )
         }
         val audit = try {

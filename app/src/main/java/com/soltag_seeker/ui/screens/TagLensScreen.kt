@@ -91,6 +91,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.soltag_seeker.MainViewModel
 import com.soltag_seeker.domain.GlobalCommerceAndSolanaEngine
 import com.soltag_seeker.domain.RegionalCultureEngine
+import com.soltag_seeker.domain.SocialLoanEngine
 import com.soltag_seeker.domain.SolTagEngine
 import com.soltag_seeker.domain.UiStrings
 import com.soltag_seeker.hardware.DeviceHardwareManager
@@ -259,10 +260,16 @@ fun TagLensScreen(
                         if (raw != lastBarcodeText) {
                             lastBarcodeText = raw
                             hardware.vibrateSuccess()
+                            val loanQr = SocialLoanEngine.parseLoanContractQr(raw)
                             val globalQr = GlobalCommerceAndSolanaEngine.parseGlobalPaymentQr(raw)
                             val solPay = SolTagEngine.parseSolanaPayUri(raw)
                             val mint = SolTagEngine.extractSolanaMintFromSharedText(raw)
                             when {
+                                loanQr != null -> {
+                                    cameraOpen = false
+                                    torchOn = false
+                                    viewModel.onLoanContractQrScanned(loanQr)
+                                }
                                 globalQr != null && !globalQr.isSolanaPay -> {
                                     cameraOpen = false
                                     torchOn = false

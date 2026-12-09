@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.LockClock
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
@@ -106,6 +107,7 @@ fun NfcSplitPayScreen(
         fiatLabel: String,
     ) -> Unit,
     onFundTipPass: () -> Unit,
+    onFundPayTransferPass: () -> Unit,
     onSignSplitPayment: (uri: String, fiatLabel: String, splitWays: Int) -> Unit,
     onConnectWallet: () -> Unit,
     modifier: Modifier = Modifier,
@@ -119,6 +121,8 @@ fun NfcSplitPayScreen(
     var customTipOpen by remember { mutableStateOf(false) }
     var customTipInput by remember { mutableStateOf("") }
     var customTipIsFlat by remember { mutableStateOf(false) }
+    var qrModeIsPayTransfer by remember { mutableStateOf(false) }
+    var openAmountReceive by remember { mutableStateOf(false) }
 
     val profile = remember(state.activeFiat) { RegionalCultureEngine.profileFor(state.activeFiat) }
 
@@ -185,8 +189,8 @@ fun NfcSplitPayScreen(
 
     val recipient = state.address ?: SolTagEngine.WRAPPED_SOL_MINT
     val splToken = if (token == "SOL") null else SolTagEngine.VERIFIED_MINTS[token]
-    val solanaPayUri = remember(recipient, perPersonCrypto, splToken, state.splitWays) {
-        if (perPersonCrypto != null && perPersonCrypto > 0) {
+    val solanaPayUri = remember(recipient, perPersonCrypto, splToken, state.splitWays, openAmountReceive) {
+        if (!openAmountReceive && perPersonCrypto != null && perPersonCrypto > 0) {
             SolTagEngine.buildSolanaPayUri(
                 recipient = recipient,
                 amount = perPersonCrypto,
@@ -195,10 +199,19 @@ fun NfcSplitPayScreen(
                 message = "Split ${state.splitWays}x via SolTag",
             )
         } else {
-            "solana:$recipient"
+            SolTagEngine.buildSolanaPayUri(
+                recipient = recipient,
+                amount = null,
+                splToken = splToken,
+                label = "SolTag Receive",
+                message = "Open amount via SolTag",
+            )
         }
     }
     val qrBitmap: Bitmap? = remember(solanaPayUri) { hardware.createQrBitmap(solanaPayUri, 512) }
+    val payTransferQrBitmap: Bitmap? = remember(state.activePayTransferPass?.claimPayload) {
+        state.activePayTransferPass?.claimPayload?.let { hardware.createQrBitmap(it, 512) }
+    }
     val tipPassQrBitmap: Bitmap? = remember(state.activeTipPass?.claimPayload) {
         state.activeTipPass?.claimPayload?.let { hardware.createQrBitmap(it, 512) }
     }
@@ -736,39 +749,169 @@ fun NfcSplitPayScreen(
             )
         }
 
-        // ---- NFC Radar + Crisp Solana Pay QR + Hardware Card Inspector ----
+        // ---- Dual-Mode QR Card: Mode A (QR Terima Uang / Receive) vs Mode B (QR Bayar / Transfer Pass) + NFC ----
         GlassCard {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                Box(contentAlignment = Alignment.Center) {
-                    PulsingNfcRadarRing(size = 128.dp)
-                    Icon(Icons.Filled.Nfc, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
-                }
-                Text(
-                    when {
-                        isNfcArmed -> "NFC WRITE ARMED — tap an NDEF tag to the back of your phone"
-                        hasNfc -> "Tap NFC card / tag or scan Solana Pay QR below"
-                        else -> "QR-only mode (no NFC hardware detected)"
-                    },
-                    color = if (isNfcArmed) SolanaEmerald else TextSecondary,
-                    fontSize = 12.sp,
-                )
-                Spacer(Modifier.height(10.dp))
-                if (qrBitmap != null) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Image(
-                            bitmap = qrBitmap.asImageBitmap(),
-                            contentDescription = "Solana Pay QR",
-                            modifier = Modifier
-                                .size(184.dp)
-                                .background(Color.White, RoundedCornerShape(12.dp))
-                                .border(1.dp, GlassBorder, RoundedCornerShape(12.dp))
-                                .padding(8.dp),
-                        )
-                    }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !qrModeIsPayTransfer,
+                        onClick = { hardware.vibrateTick(); qrModeIsPayTransfer = false },
+                        label = { Text(strings.qrReceiveMode, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.weight(1f),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = SolanaEmerald,
+                            selectedLabelColor = Obsidian,
+                            containerColor = Color.White.copy(alpha = 0.05f),
+                            labelColor = TextPrimary,
+                        ),
+                    )
+                    FilterChip(
+                        selected = qrModeIsPayTransfer,
+                        onClick = { hardware.vibrateTick(); qrModeIsPayTransfer = true },
+                        label = { Text(strings.qrPayMode, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.weight(1f),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Amber,
+                            selectedLabelColor = Obsidian,
+                            containerColor = Color.White.copy(alpha = 0.05f),
+                            labelColor = TextPrimary,
+                        ),
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Text(solanaPayUri, color = TextMuted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+
+                if (!qrModeIsPayTransfer) {
+                    // ---- MODE A: QR TERIMA UANG (Anyone scanning sends money TO US!) ----
+                    Text(
+                        "RECEIVE MODE — Anyone scanning this QR sends funds TO YOUR wallet.",
+                        color = SolanaEmerald,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !openAmountReceive,
+                            onClick = { openAmountReceive = false },
+                            label = { Text("Exact ($perPersonFiatLabel)", fontSize = 10.sp, maxLines = 1) },
+                        )
+                        FilterChip(
+                            selected = openAmountReceive,
+                            onClick = { openAmountReceive = true },
+                            label = { Text("Open Amount", fontSize = 10.sp, maxLines = 1) },
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Box(contentAlignment = Alignment.Center) {
+                        PulsingNfcRadarRing(size = 116.dp)
+                        Icon(Icons.Filled.Nfc, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+                    }
+                    Text(
+                        when {
+                            isNfcArmed -> "NFC WRITE ARMED — tap an NDEF tag to the back of your phone"
+                            hasNfc -> "Tap NFC card / tag or let sender scan Receive QR below"
+                            else -> "QR-only mode (no NFC hardware detected)"
+                        },
+                        color = if (isNfcArmed) SolanaEmerald else TextSecondary,
+                        fontSize = 11.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (qrBitmap != null) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Image(
+                                bitmap = qrBitmap.asImageBitmap(),
+                                contentDescription = "Solana Receive QR",
+                                modifier = Modifier
+                                    .size(184.dp)
+                                    .background(Color.White, RoundedCornerShape(12.dp))
+                                    .border(2.dp, SolanaEmerald, RoundedCornerShape(12.dp))
+                                    .padding(8.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(solanaPayUri, color = TextMuted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                } else {
+                    // ---- MODE B: QR BAYAR / TRANSFER (Show pull-safe QR on OUR phone so cashier/friend scans to receive EXACT amount!) ----
+                    Text(
+                        "PAY / TRANSFER MODE — Show a pull-safe QR for EXACTLY $perPersonFiatLabel so receiver scans to claim (your main wallet stays 100% protected).",
+                        color = Amber,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    val payPass = state.activePayTransferPass
+                    if (payPass == null) {
+                        val totalPaySol = (perPersonBillSol + perPersonTipSol).coerceAtLeast(0.0001)
+                        Button(
+                            onClick = {
+                                hardware.vibrateSuccess()
+                                viewModel.generatePayTransferPass(totalPaySol, perPersonFiatLabel)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Amber, contentColor = Obsidian),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text("Create Pay/Transfer QR ($perPersonFiatLabel)", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                        }
+                    } else {
+                        if (payTransferQrBitmap != null) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Image(
+                                    bitmap = payTransferQrBitmap.asImageBitmap(),
+                                    contentDescription = "Pay Transfer QR",
+                                    modifier = Modifier
+                                        .size(184.dp)
+                                        .background(Color.White, RoundedCornerShape(12.dp))
+                                        .border(2.dp, Amber, RoundedCornerShape(12.dp))
+                                        .padding(8.dp),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text(
+                                "Transfer Pass: ${payPass.tipAmountFiatLabel} (${"%.5f".format(Locale.US, payPass.tipAmountSol)} SOL) • ${SolTagEngine.shortAddress(payPass.publicKeyBase58)}",
+                                color = TextPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        state.payTransferPassFundedSig?.let { tx ->
+                            Text("✓ Funded On-Chain — Ready to be scanned! Tx: ${SolTagEngine.shortAddress(tx)}", color = SolanaEmerald, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    if (state.address == null) onConnectWallet() else onFundPayTransferPass()
+                                },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = SolanaEmerald, contentColor = Obsidian),
+                                shape = RoundedCornerShape(10.dp),
+                            ) { Text("Fund QR On-Chain", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1) }
+                            OutlinedButton(
+                                onClick = { viewModel.clearPayTransferPass() },
+                                shape = RoundedCornerShape(10.dp),
+                            ) { Text(strings.clearLabel, color = TextMuted, fontSize = 12.sp) }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            hardware.vibrateTick()
+                            viewModel.selectTab(0)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, SkyCyan),
+                    ) {
+                        Icon(Icons.Filled.QrCodeScanner, contentDescription = null, tint = SkyCyan, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Or Scan Receiver's QR to Pay", color = SkyCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
