@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Handshake
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Settings
@@ -93,8 +94,9 @@ import com.soltag_seeker.ui.components.CurrencyPickerBottomSheet
 import com.soltag_seeker.ui.components.FloatingStatusToast
 import com.soltag_seeker.ui.components.LuxuryPillChip
 import com.soltag_seeker.ui.components.LuxurySegmentedControl
+import com.soltag_seeker.ui.components.PinFlowMode
+import com.soltag_seeker.ui.components.PinLockOverlay
 import com.soltag_seeker.ui.components.SolTagBrandMark
-import com.soltag_seeker.ui.components.SolTagSplashBumper
 import com.soltag_seeker.ui.screens.NfcSplitPayScreen
 import com.soltag_seeker.ui.screens.SocialLendScreen
 import com.soltag_seeker.ui.screens.TagLensScreen
@@ -144,8 +146,8 @@ class MainActivity : ComponentActivity() {
                 val strings = remember(state.language) { GlobalLocalization.strings(state.language) }
                 val layoutDir = if (state.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
-                var showSplashBumper by remember { mutableStateOf(true) }
                 var settingsOpen by remember { mutableStateOf(false) }
+                var pinFlowMode by remember { mutableStateOf<PinFlowMode?>(null) }
                 var currencySheetOpen by remember { mutableStateOf(false) }
                 var advancedApiOpen by remember { mutableStateOf(false) }
                 var proxyUrl by remember { mutableStateOf(viewModel.customBaseUrl() ?: "") }
@@ -326,15 +328,30 @@ class MainActivity : ComponentActivity() {
                                 .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
                         )
 
-                        SolTagSplashBumper(
-                            visible = showSplashBumper,
-                            onFinished = {
-                                if (showSplashBumper) {
-                                    hardware.vibrateTick()
-                                    showSplashBumper = false
-                                }
-                            },
-                        )
+                        // Optional 6-Digit PIN Lock Overlay (Default OFF on fresh install)
+                        val activePinMode = when {
+                            state.pinEnabled && state.isAppLocked -> PinFlowMode.UNLOCK
+                            else -> pinFlowMode
+                        }
+                        if (activePinMode != null) {
+                            PinLockOverlay(
+                                mode = activePinMode,
+                                onVerifyExistingPin = { viewModel.verifyPin(it) },
+                                onPinUnlocked = { viewModel.unlockApp() },
+                                onPinConfigured = { newPin ->
+                                    viewModel.enablePin(newPin)
+                                    pinFlowMode = null
+                                },
+                                onPinDisabled = {
+                                    viewModel.disablePin()
+                                    pinFlowMode = null
+                                },
+                                onCancel = if (activePinMode == PinFlowMode.UNLOCK) null else ({ pinFlowMode = null }),
+                                onHapticTick = { hardware.vibrateTick() },
+                                onHapticSuccess = { hardware.vibrateSuccess() },
+                                onHapticError = { hardware.vibrateDanger() },
+                            )
+                        }
                     }
 
                     SeekerConnectDialogs(viewModel.dialogs)
@@ -439,6 +456,110 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                     Text("Change", color = c.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+
+                                HorizontalDivider(color = c.divider, thickness = 0.75.dp)
+
+                                // Optional 6-Digit PIN App Lock (Default OFF — Instant Launch!)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(c.elevated)
+                                        .border(0.75.dp, c.border, RoundedCornerShape(16.dp))
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                Icons.Filled.Lock,
+                                                contentDescription = null,
+                                                tint = if (state.pinEnabled) c.accent else c.textSecondary,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Spacer(Modifier.width(7.dp))
+                                            Column {
+                                                Text(
+                                                    "App Lock (6-Digit PIN)",
+                                                    color = c.textPrimary,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                )
+                                                Text(
+                                                    if (state.pinEnabled) "Protected • Salted SHA-256" else "Off • Instant open (MWA secures wallet)",
+                                                    color = if (state.pinEnabled) c.accent else c.textMuted,
+                                                    fontSize = 11.sp,
+                                                )
+                                            }
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = if (state.pinEnabled) c.accent.copy(alpha = 0.14f) else c.card,
+                                            border = BorderStroke(0.5.dp, if (state.pinEnabled) c.accent.copy(alpha = 0.4f) else c.border),
+                                        ) {
+                                            Text(
+                                                if (state.pinEnabled) "ON" else "OFF",
+                                                color = if (state.pinEnabled) c.accent else c.textMuted,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            )
+                                        }
+                                    }
+
+                                    if (!state.pinEnabled) {
+                                        Button(
+                                            onClick = {
+                                                hardware.vibrateTick()
+                                                settingsOpen = false
+                                                pinFlowMode = PinFlowMode.SETUP_CREATE
+                                            },
+                                            modifier = Modifier.fillMaxWidth().height(42.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.bg),
+                                        ) {
+                                            Text("Enable 6-Digit PIN Lock", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    } else {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            LuxuryPillChip(
+                                                label = "Lock Now",
+                                                selected = true,
+                                                onClick = {
+                                                    hardware.vibrateTick()
+                                                    settingsOpen = false
+                                                    viewModel.lockAppNow()
+                                                },
+                                            )
+                                            LuxuryPillChip(
+                                                label = "Change PIN",
+                                                selected = false,
+                                                onClick = {
+                                                    hardware.vibrateTick()
+                                                    settingsOpen = false
+                                                    pinFlowMode = PinFlowMode.VERIFY_TO_CHANGE
+                                                },
+                                            )
+                                            LuxuryPillChip(
+                                                label = "Turn Off",
+                                                selected = false,
+                                                selectedColor = c.crimson,
+                                                onClick = {
+                                                    hardware.vibrateTick()
+                                                    settingsOpen = false
+                                                    pinFlowMode = PinFlowMode.VERIFY_TO_DISABLE
+                                                },
+                                            )
+                                        }
+                                    }
                                 }
 
                                 HorizontalDivider(color = c.divider, thickness = 0.75.dp)

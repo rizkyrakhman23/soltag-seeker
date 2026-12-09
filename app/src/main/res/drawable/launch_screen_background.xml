@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Instant Matte Obsidian Launch Canvas (Zero Black Flash) -->
+    <item android:drawable="@color/soltag_obsidian" />
+    <!-- Centered Minimalist SolTag Brand Emblem -->
+    <item
+        android:width="156dp"
+        android:height="156dp"
+        android:drawable="@drawable/ic_launcher_foreground"
+        android:gravity="center" />
+</layer-list>

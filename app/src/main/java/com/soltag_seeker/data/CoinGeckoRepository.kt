@@ -138,6 +138,36 @@ class CoinGeckoRepository(context: Context) {
         prefs.edit().putBoolean("balance_hidden", hidden).apply()
     }
 
+    // Optional 6-Digit PIN App Lock (Default OFF — stored ONLY as salted SHA-256 hash)
+    fun isPinEnabled(): Boolean =
+        prefs.getBoolean("pin_enabled", false) &&
+            !prefs.getString("pin_salt", null).isNullOrBlank() &&
+            !prefs.getString("pin_hash", null).isNullOrBlank()
+
+    fun savePin(pin: String) {
+        val salt = com.soltag_seeker.domain.PinSecurityEngine.generateSaltHex()
+        val hash = com.soltag_seeker.domain.PinSecurityEngine.hashPin(pin, salt)
+        prefs.edit()
+            .putBoolean("pin_enabled", true)
+            .putString("pin_salt", salt)
+            .putString("pin_hash", hash)
+            .apply()
+    }
+
+    fun verifyPin(pin: String): Boolean {
+        val salt = prefs.getString("pin_salt", null)
+        val hash = prefs.getString("pin_hash", null)
+        return com.soltag_seeker.domain.PinSecurityEngine.verifyPin(pin, salt, hash)
+    }
+
+    fun disablePin() {
+        prefs.edit()
+            .putBoolean("pin_enabled", false)
+            .remove("pin_salt")
+            .remove("pin_hash")
+            .apply()
+    }
+
     fun saveSettings(baseUrl: String, apiKey: String) {
         prefs.edit()
             .putString("proxy_base_url", baseUrl.trim())

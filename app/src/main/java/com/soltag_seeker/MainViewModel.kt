@@ -54,10 +54,12 @@ data class SolTagUiState(
     val balanceLoading: Boolean = false,
     val perks: SeekerPerks? = null,
     val perksLoading: Boolean = false,
-    // Global Localization, Theme (Dark/Light/Auto) & Balance Privacy Mask
+    // Global Localization, Theme (Dark/Light/Auto), Privacy Mask & Optional 6-Digit PIN Lock
     val language: AppLanguage = AppLanguage.EN,
     val themeMode: AppThemeMode = AppThemeMode.DARK,
     val balanceHidden: Boolean = false,
+    val pinEnabled: Boolean = false,
+    val isAppLocked: Boolean = false,
     // Navigation & Market Data
     val activeTab: Int = 0,
     val market: MarketSnapshot? = null,
@@ -132,6 +134,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val savedLang = repository.savedLanguage()
         val savedTheme = repository.savedThemeMode()
         val savedHidden = repository.savedBalanceHidden()
+        val savedPinEnabled = repository.isPinEnabled()
         val geo = hardware.detectLocalCurrency()
         val initialCurrency = repository.savedCurrency() ?: geo.currency
         val profile = RegionalCultureEngine.profileFor(initialCurrency)
@@ -140,6 +143,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 language = savedLang,
                 themeMode = savedTheme,
                 balanceHidden = savedHidden,
+                pinEnabled = savedPinEnabled,
+                isAppLocked = savedPinEnabled, // Locked on cold launch ONLY when user opted-in to PIN!
                 geoCurrency = geo,
                 cultureSourceLabel = if (repository.savedCurrency() != null) "Saved Preference" else geo.source,
                 activeFiat = profile.code,
@@ -565,6 +570,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val next = !_uiState.value.balanceHidden
         repository.saveBalanceHidden(next)
         _uiState.update { it.copy(balanceHidden = next) }
+    }
+
+    fun enablePin(pin: String) {
+        repository.savePin(pin)
+        _uiState.update {
+            it.copy(
+                pinEnabled = true,
+                isAppLocked = false,
+                message = "6-Digit PIN App Lock enabled (SHA-256 encrypted).",
+            )
+        }
+    }
+
+    fun verifyPin(pin: String): Boolean = repository.verifyPin(pin)
+
+    fun disablePin() {
+        repository.disablePin()
+        _uiState.update {
+            it.copy(
+                pinEnabled = false,
+                isAppLocked = false,
+                message = "6-Digit PIN App Lock disabled.",
+            )
+        }
+    }
+
+    fun unlockApp() {
+        _uiState.update { it.copy(isAppLocked = false) }
+    }
+
+    fun lockAppNow() {
+        if (_uiState.value.pinEnabled) {
+            _uiState.update { it.copy(isAppLocked = true) }
+        }
     }
 
     fun selectCurrency(currencyCode: String, sourceLabel: String = "Manual Selection", resetAmount: Boolean = false) {

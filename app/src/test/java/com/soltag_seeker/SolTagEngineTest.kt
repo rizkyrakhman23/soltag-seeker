@@ -388,6 +388,33 @@ class SolTagEngineTest {
         assertTrue(parsed.gtVerified)
     }
 
+    // ------------------------------------------------------------------
+    // 12) Optional 6-Digit PIN Security Engine (Salted Iterated SHA-256)
+    // ------------------------------------------------------------------
+    @Test
+    fun pinSecurity_validates6DigitsHashesWithSaltAndVerifiesConstantTime() {
+        val engine = com.soltag_seeker.domain.PinSecurityEngine
+        assertTrue(engine.isValidPin("123456"))
+        assertFalse(engine.isValidPin("1234"))
+        assertFalse(engine.isValidPin("12345a"))
+        assertFalse(engine.isValidPin("1234567"))
+
+        val salt1 = engine.generateSaltHex()
+        val salt2 = engine.generateSaltHex()
+        assertEquals(32, salt1.length)
+        assertFalse(salt1 == salt2)
+
+        val hash1 = engine.hashPin("258046", salt1)
+        val hash2 = engine.hashPin("258046", salt2)
+        assertEquals(64, hash1.length)
+        assertFalse(hash1 == hash2)
+        assertFalse(hash1.contains("258046"))
+
+        assertTrue(engine.verifyPin("258046", salt1, hash1))
+        assertFalse(engine.verifyPin("000000", salt1, hash1))
+        assertFalse(engine.verifyPin("258046", null, hash1))
+    }
+
     private fun hexToBytes(hex: String): ByteArray =
         ByteArray(hex.length / 2) { i -> hex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
 }
