@@ -135,9 +135,10 @@ fun TagLensScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
     }
 
     val tag = state.detectedTag
-    val fiatPrices = state.market?.pricesInFiat(tag.currency) ?: emptyMap()
+    val fiatPrices = state.market?.pricesInFiat(tag?.currency ?: state.activeFiat) ?: emptyMap()
     val powerItems = remember(tag, fiatPrices) {
-        SolTagEngine.computePurchasingPower(tag.amount, fiatPrices, splitWays = 1)
+        if (tag != null) SolTagEngine.computePurchasingPower(tag.amount, fiatPrices, splitWays = 1)
+        else emptyList()
     }
 
     Column(
@@ -211,7 +212,7 @@ fun TagLensScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
                     modifier = Modifier.fillMaxSize(),
                     onRawTextSeen = { snippet -> liveOcrPreview = snippet },
                     onPriceDetected = { parsed ->
-                        if (parsed.amount != state.detectedTag.amount || parsed.currency != state.detectedTag.currency) {
+                        if (parsed.amount != state.detectedTag?.amount || parsed.currency != state.detectedTag?.currency) {
                             hardware.vibrateSuccess()
                             viewModel.onOcrPriceDetected(parsed)
                         }
@@ -220,9 +221,15 @@ fun TagLensScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
                         if (raw != lastBarcodeText) {
                             lastBarcodeText = raw
                             hardware.vibrateSuccess()
+                            val qris = SolTagEngine.parseEmvQrisPayload(raw)
                             val solPay = SolTagEngine.parseSolanaPayUri(raw)
                             val mint = SolTagEngine.extractSolanaMintFromSharedText(raw)
                             when {
+                                qris != null -> {
+                                    cameraOpen = false
+                                    torchOn = false
+                                    viewModel.onEmvQrisDetected(qris)
+                                }
                                 solPay != null && solPay.amount != null -> {
                                     cameraOpen = false
                                     torchOn = false
@@ -242,7 +249,7 @@ fun TagLensScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
                     },
                 )
                 TagLensOverlay(
-                    detectedLabel = SolTagEngine.formatFiat(tag.amount, tag.currency),
+                    detectedLabel = tag?.let { SolTagEngine.formatFiat(it.amount, it.currency) },
                     liveSnippet = liveOcrPreview,
                     isLocked = state.ocrLocked,
                     torchOn = torchOn,
@@ -354,70 +361,99 @@ fun TagLensScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
             }
         }
 
-        // ---- Live CoinGecko Purchasing Power Card (Crypto + Tokenized Stocks xStocks!) ----
+        // ---- Live CoinGecko Purchasing Power Card (only populates on real OCR / QRIS / preset!) ----
         GlassCard {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        if (state.ocrLocked) "LOCKED TAG" else "LIVE OCR TAG",
-                        color = if (state.ocrLocked) SolanaPurple else SolanaEmerald,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        SolTagEngine.formatFiat(tag.amount, tag.currency),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        "Matched: ${tag.rawMatch}",
-                        color = TextMuted,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                LiveBadge(state.market?.isLive == true)
-            }
-            Spacer(Modifier.height(10.dp))
-            powerItems.forEach { item ->
+            if (tag == null) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("READY TO SCAN", color = SolanaEmerald, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(2.dp))
+                        Text("Point camera at a price tag, receipt, or QRIS — or tap a preset above.", color = TextSecondary, fontSize = 13.sp)
+                    }
+                    LiveBadge(state.market?.isLive == true)
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            item.symbol,
-                            color = if (item.isStock) SkyCyan else TextPrimary,
+                            if (state.lastQris != null) "EMVCo QRIS MERCHANT" else if (state.ocrLocked) "LOCKED TAG" else "LIVE OCR TAG",
+                            color = if (state.ocrLocked) SolanaPurple else SolanaEmerald,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
                         )
-                        Spacer(Modifier.width(6.dp))
                         Text(
-                            if (item.isStock) "${item.label} (RWA)" else item.label,
+                            SolTagEngine.formatFiat(tag.amount, tag.currency),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            state.lastQris?.let { "${it.merchantName} (${it.merchantCity})" } ?: "Matched: ${tag.rawMatch}",
                             color = TextMuted,
                             fontSize = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Text(
-                        if (item.isStock) "${SolTagEngine.formatCrypto(item.amount, item.symbol)} shares"
-                        else "${SolTagEngine.formatCrypto(item.amount, item.symbol)} ${item.symbol}",
-                        color = if (item.isStock) CoinGeckoLime else SolanaEmerald,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        style = TextStyle(fontFeatureSettings = "tnum"),
-                    )
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        LiveBadge(state.market?.isLive == true)
+                        Surface(
+                            onClick = {
+                                hardware.vibrateTick()
+                                viewModel.clearDetectedTag()
+                                lastBarcodeText = null
+                                liveOcrPreview = null
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color.White.copy(alpha = 0.06f),
+                        ) {
+                            Text("Clear", color = TextMuted, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                powerItems.forEach { item ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                item.symbol,
+                                color = if (item.isStock) SkyCyan else TextPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (item.isStock) "${item.label} (RWA)" else item.label,
+                                color = TextMuted,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            if (item.isStock) "${SolTagEngine.formatCrypto(item.amount, item.symbol)} shares"
+                            else "${SolTagEngine.formatCrypto(item.amount, item.symbol)} ${item.symbol}",
+                            color = if (item.isStock) CoinGeckoLime else SolanaEmerald,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                        )
+                    }
                 }
             }
         }
@@ -458,7 +494,7 @@ private fun PresetChip(label: String, onClick: () -> Unit) {
 
 @Composable
 private fun TagLensOverlay(
-    detectedLabel: String,
+    detectedLabel: String?,
     liveSnippet: String?,
     isLocked: Boolean,
     torchOn: Boolean,
@@ -543,29 +579,44 @@ private fun TagLensOverlay(
                     )
                 }
             }
-            Surface(
-                onClick = onToggleLock,
-                shape = RoundedCornerShape(999.dp),
-                color = Obsidian.copy(alpha = 0.88f),
-                border = BorderStroke(1.dp, bColor),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            if (detectedLabel != null) {
+                Surface(
+                    onClick = onToggleLock,
+                    shape = RoundedCornerShape(999.dp),
+                    color = Obsidian.copy(alpha = 0.88f),
+                    border = BorderStroke(1.dp, bColor),
                 ) {
-                    Icon(
-                        if (isLocked) Icons.Filled.Lock else Icons.Filled.LockOpen,
-                        contentDescription = "Lock OCR",
-                        tint = bColor,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            if (isLocked) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                            contentDescription = "Lock OCR",
+                            tint = bColor,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "$detectedLabel • ${if (isLocked) "Tap Resume" else "Tap Freeze"}",
+                            color = TextPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = Obsidian.copy(alpha = 0.82f),
+                    border = BorderStroke(1.dp, GlassBorder),
+                ) {
                     Text(
-                        "$detectedLabel • ${if (isLocked) "Tap Resume" else "Tap Freeze"}",
-                        color = TextPrimary,
+                        "Aim at price tag, receipt, QRIS, or Solana QR",
+                        color = TextSecondary,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                     )
                 }
             }

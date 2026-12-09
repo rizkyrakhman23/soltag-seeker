@@ -24,6 +24,7 @@ import com.soltag_seeker.data.TrendingPool
 import com.soltag_seeker.domain.SolTagEngine
 import com.soltag_seeker.hardware.DeviceHardwareManager
 import com.soltag_seeker.hardware.GeoCurrencyResult
+import com.soltag_seeker.hardware.NfcScanReport
 import com.soltag_seeker.widget.SolTagWidgetProvider
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -51,17 +52,19 @@ data class SolTagUiState(
     val market: MarketSnapshot? = null,
     val trending: List<TrendingPool> = emptyList(),
     val trendingLive: Boolean = false,
-    // Blue Ocean Tab 1 & 2: Live OCR Price Tag + GPS Geo-Currency + Split Bill
-    val detectedTag: SolTagEngine.ParsedPriceTag = SolTagEngine.ParsedPriceTag(45_000.0, "IDR", "Rp 45.000"),
+    // Blue Ocean Tab 1 & 2: Live OCR Price Tag + EMVCo QRIS + GPS Geo-Currency + Split Bill
+    val detectedTag: SolTagEngine.ParsedPriceTag? = null,
+    val lastQris: SolTagEngine.EmvQrisInfo? = null,
     val ocrLocked: Boolean = false,
     val geoCurrency: GeoCurrencyResult = GeoCurrencyResult("IDR", "ID", "Device Locale"),
     val activeFiat: String = "IDR",
     val activeFiatAmount: Double = 45_000.0,
     val splitWays: Int = 1,
-    // NFC Write / Read
+    // NFC Write / Read (Real Hardware ReaderMode)
     val pendingNfcWriteUri: String? = null,
     val nfcStatus: String? = null,
     val nfcUri: String? = null,
+    val lastNfcReport: NfcScanReport? = null,
     // Tab 3: On-Chain Mint/Freeze X-Ray + 24h Sparkline + Alerts
     val audit: TokenAuditResult? = null,
     val auditScore: SolTagEngine.SafetyScore? = null,
@@ -104,7 +107,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 geoCurrency = geo,
                 activeFiat = geo.currency,
                 activeFiatAmount = initialAmt,
-                detectedTag = SolTagEngine.ParsedPriceTag(initialAmt, geo.currency, SolTagEngine.formatFiat(initialAmt, geo.currency)),
+                detectedTag = null,
             )
         }
         seekerConnect.authorization
@@ -202,12 +205,47 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun clearDetectedTag() {
+        _uiState.update { it.copy(detectedTag = null, lastQris = null, ocrLocked = false) }
+    }
+
+    fun onEmvQrisDetected(qris: SolTagEngine.EmvQrisInfo) {
+        val amt = qris.amount ?: if (qris.currency == "IDR") 50_000.0 else 15.0
+        _uiState.update {
+            it.copy(
+                lastQris = qris,
+                detectedTag = SolTagEngine.ParsedPriceTag(amt, qris.currency, "QRIS: ${qris.merchantName}"),
+                activeFiat = qris.currency,
+                activeFiatAmount = amt,
+                ocrLocked = true,
+            )
+        }
+    }
+
+    fun onHardwareNfcScanned(report: NfcScanReport) {
+        val summary = buildString {
+            append("${report.cardType} • UID ${report.uidHex}")
+            if (!report.ndefText.isNullOrBlank()) append("\nNDEF: ${report.ndefText}")
+        }
+        _uiState.update {
+            it.copy(
+                lastNfcReport = report,
+                nfcUri = report.solanaPayUri ?: report.ndefText ?: it.nfcUri,
+                nfcStatus = summary,
+                activeTab = 1,
+            )
+        }
+        report.solanaPayUri?.let { uri ->
+            SolTagEngine.parseSolanaPayUri(uri)?.splToken?.let { auditMint(it, switchToXRayTab = true) }
+        }
+    }
+
     fun sendCurrentTagToSplitPay() {
         val tag = _uiState.value.detectedTag
         _uiState.update {
             it.copy(
-                activeFiat = tag.currency,
-                activeFiatAmount = tag.amount,
+                activeFiat = tag?.currency ?: it.activeFiat,
+                activeFiatAmount = tag?.amount ?: it.activeFiatAmount,
                 activeTab = 1,
             )
         }

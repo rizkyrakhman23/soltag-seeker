@@ -148,6 +148,66 @@ object SolTagEngine {
     }
 
     // ------------------------------------------------------------------
+    // 1b) EMVCo / QRIS Merchant QR Parser (000201... standard used by QRIS, PayNow, PromptPay)
+    // ------------------------------------------------------------------
+    data class EmvQrisInfo(
+        val merchantName: String,
+        val merchantCity: String,
+        val currency: String,
+        val amount: Double?,
+    )
+
+    /**
+     * Parses standard EMVCo Merchant-Presented QR payloads (starting with "000201")
+     * such as Indonesian QRIS, Singapore PayNow, and global merchant QRs.
+     * Extracts Tag 59 (Merchant Name), Tag 60 (City), Tag 53 (ISO-4217 Currency), and Tag 54 (Amount).
+     */
+    fun parseEmvQrisPayload(raw: String?): EmvQrisInfo? {
+        if (raw.isNullOrBlank()) return null
+        val s = raw.trim()
+        if (!s.startsWith("000201") || s.length < 24) return null
+        var idx = 0
+        var merchantName = ""
+        var merchantCity = ""
+        var currency = "IDR"
+        var amount: Double? = null
+        try {
+            while (idx + 4 <= s.length) {
+                val tag = s.substring(idx, idx + 2)
+                val len = s.substring(idx + 2, idx + 4).toIntOrNull() ?: break
+                val start = idx + 4
+                val end = start + len
+                if (end > s.length) break
+                val value = s.substring(start, end)
+                when (tag) {
+                    "53" -> currency = when (value) {
+                        "360" -> "IDR"
+                        "840" -> "USD"
+                        "702" -> "SGD"
+                        "392" -> "JPY"
+                        "978" -> "EUR"
+                        "826" -> "GBP"
+                        else -> "IDR"
+                    }
+                    "54" -> amount = value.toDoubleOrNull()?.takeIf { it > 0 }
+                    "59" -> merchantName = value.trim()
+                    "60" -> merchantCity = value.trim()
+                }
+                idx = end
+            }
+        } catch (_: Exception) {
+            return null
+        }
+        if (merchantName.isBlank()) return null
+        return EmvQrisInfo(
+            merchantName = merchantName,
+            merchantCity = merchantCity.ifBlank { "Merchant" },
+            currency = currency,
+            amount = amount,
+        )
+    }
+
+    // ------------------------------------------------------------------
     // 2) Purchasing Power & Split-Bill Converter (Live CoinGecko Multi-Fiat)
     // ------------------------------------------------------------------
     data class PurchasingPowerItem(

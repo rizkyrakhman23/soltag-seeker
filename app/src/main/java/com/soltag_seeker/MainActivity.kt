@@ -252,20 +252,31 @@ class MainActivity : ComponentActivity() {
         try {
             val adapter = nfcAdapter ?: return
             if (!adapter.isEnabled) return
-            val intent = Intent(this, javaClass).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-            } else {
-                PendingIntent.FLAG_UPDATE_CURRENT
-            }
-            val pending = PendingIntent.getActivity(this, 0, intent, flags)
-            val ndefFilter = IntentFilter(NfcAdapter.ACTION_NDEF_DISCOVERED).apply {
-                try { addDataScheme("solana") } catch (_: Exception) { }
-            }
-            adapter.enableForegroundDispatch(
+            // Use enableReaderMode so ANY contactless card / e-Money / e-KTP / NFC sticker / NDEF tag
+            // is intercepted directly by SolTag on Android 11–15 without being hijacked by the OS.
+            val readerFlags = NfcAdapter.FLAG_READER_NFC_A or
+                NfcAdapter.FLAG_READER_NFC_B or
+                NfcAdapter.FLAG_READER_NFC_F or
+                NfcAdapter.FLAG_READER_NFC_V
+            adapter.enableReaderMode(
                 this,
-                pending,
-                arrayOf(ndefFilter, IntentFilter(NfcAdapter.ACTION_TECH_DISCOVERED), IntentFilter(NfcAdapter.ACTION_TAG_DISCOVERED)),
+                { tag ->
+                    val writeUri = viewModel.uiState.value.pendingNfcWriteUri
+                    if (writeUri != null) {
+                        val res = hardware.writeNfcUri(tag, writeUri)
+                        runOnUiThread {
+                            if (res.startsWith("NFC write OK")) hardware.vibrateSuccess() else hardware.vibrateDanger()
+                            viewModel.clearNfcWrite(res)
+                        }
+                    } else {
+                        val report = hardware.inspectHardwareTag(tag)
+                        runOnUiThread {
+                            hardware.vibrateSuccess()
+                            viewModel.onHardwareNfcScanned(report)
+                        }
+                    }
+                },
+                readerFlags,
                 null,
             )
         } catch (_: Exception) {
@@ -273,7 +284,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        try { nfcAdapter?.disableForegroundDispatch(this) } catch (_: Exception) { }
+        try { nfcAdapter?.disableReaderMode(this) } catch (_: Exception) { }
         super.onPause()
     }
 

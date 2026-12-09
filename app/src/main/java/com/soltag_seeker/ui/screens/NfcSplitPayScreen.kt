@@ -342,6 +342,24 @@ fun NfcSplitPayScreen(
                     Spacer(Modifier.height(8.dp))
                     Text(it, color = Amber, fontSize = 12.sp)
                 }
+                state.lastNfcReport?.let { rep ->
+                    Spacer(Modifier.height(10.dp))
+                    GlassCard {
+                        Text("Hardware NFC Card Detected", color = SolanaEmerald, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Spacer(Modifier.height(4.dp))
+                        RowLabelValue("Card / Chip", rep.cardType)
+                        Spacer(Modifier.height(3.dp))
+                        RowLabelValue("Hardware UID", rep.uidHex, valueColor = SolanaEmerald)
+                        Spacer(Modifier.height(3.dp))
+                        RowLabelValue("Protocols", rep.techs.joinToString(", "))
+                        Spacer(Modifier.height(3.dp))
+                        RowLabelValue("NDEF Writable", if (rep.isWritableNdef) "Yes (Ready for Solana Pay)" else "Read-Only Card")
+                        rep.ndefText?.let { payload ->
+                            Spacer(Modifier.height(4.dp))
+                            Text("NDEF: $payload", color = TextSecondary, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
             }
         }
 

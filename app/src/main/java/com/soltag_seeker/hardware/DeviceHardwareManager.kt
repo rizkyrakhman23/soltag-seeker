@@ -27,6 +27,15 @@ import com.google.zxing.common.BitMatrix
 import com.soltag_seeker.domain.SolTagEngine
 import java.util.Locale
 
+data class NfcScanReport(
+    val uidHex: String,
+    val cardType: String,
+    val techs: List<String>,
+    val ndefText: String?,
+    val solanaPayUri: String?,
+    val isWritableNdef: Boolean,
+)
+
 data class GeoCurrencyResult(
     val currency: String,
     val countryCode: String,
@@ -203,6 +212,71 @@ class DeviceHardwareManager(private val context: Context) {
         } catch (_: Exception) {
             null
         }
+    }
+
+    /**
+     * Reads ANY physical NFC tag or contactless card (e-Money, Flazz, e-KTP, EMV contactless,
+     * NDEF stickers, or another phone) using hardware Tag UID, tech list, and NDEF records.
+     * Safe for NfcAdapter.enableReaderMode() on Android 8–15 (including Infinix Hot 11 NFC).
+     */
+    fun inspectHardwareTag(tag: Tag): NfcScanReport {
+        val uidHex = tag.id?.joinToString(":") { "%02X".format(it) } ?: "UNKNOWN"
+        val shortTechs = tag.techList.map { it.substringAfterLast('.') }
+        val cardType = when {
+            shortTechs.contains("IsoDep") -> "Contactless Card / e-Money / EMV (ISO-DEP)"
+            shortTechs.contains("MifareClassic") -> "MIFARE Classic NFC Card"
+            shortTechs.contains("MifareUltralight") -> "NFC Sticker / Ultralight Tag"
+            shortTechs.contains("Ndef") -> "NDEF Smart Tag"
+            shortTechs.contains("NfcB") -> "ISO 14443-B Smart Card"
+            shortTechs.contains("NfcF") -> "FeliCa Contactless Card"
+            else -> "NFC Tag (${shortTechs.firstOrNull() ?: "Generic"})"
+        }
+
+        var ndefText: String? = null
+        var solanaUri: String? = null
+        var writable = false
+
+        try {
+            val ndef = Ndef.get(tag)
+            if (ndef != null) {
+                writable = ndef.isWritable
+                val msg = ndef.cachedNdefMessage ?: run {
+                    ndef.connect()
+                    try { ndef.ndefMessage } finally { try { ndef.close() } catch (_: Exception) { } }
+                }
+                if (msg != null) {
+                    for (rec in msg.records) {
+                        val payload = rec.payload ?: continue
+                        val uriCandidate = rec.toUri()?.toString()
+                        if (!uriCandidate.isNullOrBlank()) {
+                            if (uriCandidate.startsWith("solana:", ignoreCase = true)) {
+                                solanaUri = uriCandidate
+                            }
+                            if (ndefText == null) ndefText = uriCandidate
+                        } else if (payload.size > 1) {
+                            // NDEF Text record: byte 0 = language code length
+                            val langLen = payload[0].toInt() and 0x3F
+                            val decoded = if (1 + langLen < payload.size) {
+                                String(payload, 1 + langLen, payload.size - 1 - langLen, Charsets.UTF_8)
+                            } else {
+                                String(payload, Charsets.UTF_8)
+                            }
+                            if (decoded.isNotBlank() && ndefText == null) ndefText = decoded.trim()
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        return NfcScanReport(
+            uidHex = uidHex,
+            cardType = cardType,
+            techs = shortTechs,
+            ndefText = ndefText,
+            solanaPayUri = solanaUri,
+            isWritableNdef = writable,
+        )
     }
 
     fun writeNfcUri(tag: Tag?, uri: String): String {

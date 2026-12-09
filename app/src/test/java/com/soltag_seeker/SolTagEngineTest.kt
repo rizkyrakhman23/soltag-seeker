@@ -117,4 +117,15 @@ class SolTagEngineTest {
         assertEquals("JPY", SolTagEngine.currencyForCountryCode("JP"))
         assertEquals("SGD", SolTagEngine.currencyForCountryCode("SG"))
     }
+
+    @Test
+    fun emvQris_parsesMerchantNameCityCurrencyAndAmount() {
+        val sampleQris = "00020101021253033605405450005913KOPI KENANGAN6007JAKARTA6304ABCD"
+        val parsed = SolTagEngine.parseEmvQrisPayload(sampleQris)
+        assertNotNull(parsed)
+        assertEquals("KOPI KENANGAN", parsed!!.merchantName)
+        assertEquals("JAKARTA", parsed.merchantCity)
+        assertEquals("IDR", parsed.currency)
+        assertEquals(45_000.0, parsed.amount!!, 0.01)
+    }
 }
