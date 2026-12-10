@@ -43,20 +43,20 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Rename APK for release
-        run: cp app/build/outputs/apk/debug/app-debug.apk SolTag-v2.8.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk SolTag-v2.9.apk
 
       - name: Publish GitHub Release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.8.${{ github.run_number }}
-          name: SolTag v2.8.${{ github.run_number }}
-          files: SolTag-v2.8.apk
+          tag_name: v2.9.${{ github.run_number }}
+          name: SolTag v2.9.${{ github.run_number }}
+          files: SolTag-v2.9.apk
           body: |
-            **SolTag v2.8 — Every Price. Every Rail. One Tap.** *(Final Feature Lock)*
-            - **Persistent On-Device Transaction History (`Recent Activity`)** in Wallet — logs all Atomic SOL Transfers, Tip/Pay Passes, P2P Loan payments/`LUNAS` & signed receipts with Privacy Eye masking & 1-tap **Solscan ↗**
-            - **1-Tap `Share Split Bill` (QR + WhatsApp/Telegram Link)** + Instant QR Scan-to-Pay Redirect + Fast 4s Proxy Circuit Breaker (always LIVE on any ISP!)
-            - **10-Point Ecosystem Growth & Easter Eggs:** Clickable `Data by CoinGecko API` pill (Long-Press live proxy proof), **Shake-to-Reveal Long Tail Reality Check**, **Holographic Titanium Tilt Card**, **1080×1350 Viral Share Cards**, 1-tap **`SKR` / `NVDAx` / `TSLAx`** X-Ray audit & **`Explore Solana Seeker`** funnel
-            - **2-Layer 6-Digit Step-Up PIN**, **Dark/Light/Auto Theme**, 11 Global QR Rails, 16 Languages (incl. RTL Arabic), Zero API Keys in APK • Attribution: **Data by CoinGecko API**
+            **SolTag v2.9 — Real-World Bills Meet Solana's 51M-Token Long Tail.** *(Final Code Freeze)*
+            - **Pay / Split with ANY Audited Long-Tail Token (`X-Ray → Pay / QR`):** Audit ANY of CoinGecko's 51M+ Solana tokens (liquidity, GT Trust Score, holders, Mint/Freeze) and tap **"Use in Pay / QR"** to price bills and generate a live `Solana Pay SPL Token QR` (`spl-token=<mint>`)
+            - **Real Scanned Solana Pay Recipient Routing:** Scanning a merchant/friend `solana:` QR routes payment directly to the scanned recipient address (not self-wallet) with clear recipient pill
+            - **Fast 4s Proxy Circuit-Breaker + Zero-Key CoinGecko Analyst Pro Proxy** (`https://soltag-proxy.indo-otoai.workers.dev`) — always LIVE across global & mobile ISPs, zero API keys in APK
+            - **Persistent Transaction History (`Recent Activity` + Solscan ↗)**, **Share Split Bill QR/Link**, **11 Global QR Rails**, **Atomic Direct-to-Server Tip**, **P2P Lending**, **2-Layer 6-Digit Step-Up PIN**, **Accelerometer Easter Eggs** & **1080×1350 Share Cards** • Attribution: **Data by CoinGecko API**
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

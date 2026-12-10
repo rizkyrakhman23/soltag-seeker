@@ -48,6 +48,16 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+data class ActiveLongTailToken(
+    val mint: String,
+    val symbol: String,
+    val name: String,
+    val priceUsd: Double,
+    val liquidityUsd: Double,
+    val safetyScore: Int,
+    val verdict: SolTagEngine.SafetyVerdict,
+)
+
 data class SolTagUiState(
     // Official Seeker Connect state
     val address: String? = null,
@@ -96,6 +106,10 @@ data class SolTagUiState(
     // Dual-Mode QR: Pull-Safe Pay/Transfer Pass QR (Show QR on our phone -> cashier/friend scans to receive exact amount!)
     val activePayTransferPass: GlobalCommerceAndSolanaEngine.DigitalCashTipPass? = null,
     val payTransferPassFundedSig: String? = null,
+    // Scanned Solana Pay Recipient (so Pay sends to ACTUAL scanned merchant/friend!) + Active 51M+ Long-Tail Token
+    val scannedPayRecipient: String? = null,
+    val scannedPayLabel: String? = null,
+    val activeLongTailToken: ActiveLongTailToken? = null,
     // Tab 3 (index 2): P2P Social Lending & Installments (Persisted On-Device Ledger)
     val loans: List<SocialLoanEngine.LoanAgreement> = emptyList(),
     val pendingScannedLoanQr: SocialLoanEngine.ParsedLoanQr? = null,
@@ -920,8 +934,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 nfcUri = uri,
+                scannedPayRecipient = req.recipient,
+                scannedPayLabel = req.label ?: SolTagEngine.shortAddress(req.recipient),
                 nfcStatus = "Solana Pay link loaded: ${req.label ?: SolTagEngine.shortAddress(req.recipient)}",
                 activeTab = 1,
+                message = "Ready to pay ${req.label ?: SolTagEngine.shortAddress(req.recipient)}",
             )
         }
         val solPrice = _uiState.value.market?.quote("SOL")?.priceIn(_uiState.value.activeFiat) ?: 0.0
@@ -929,6 +946,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(activeFiatAmount = req.amount * solPrice) }
         }
         req.splToken?.let { auditMint(it, switchToXRayTab = false) }
+        lockCoinGeckoRate60s()
+    }
+
+    fun clearScannedPayRecipient() {
+        _uiState.update { it.copy(scannedPayRecipient = null, scannedPayLabel = null) }
+    }
+
+    /** Bridges ANY of CoinGecko's 51M+ audited Long-Tail Solana tokens directly into Pay / QR. */
+    fun useAuditedTokenInPayQr(audit: TokenAuditResult, score: SolTagEngine.SafetyScore) {
+        if (audit.priceUsd <= 0.0) return
+        _uiState.update {
+            it.copy(
+                activeLongTailToken = ActiveLongTailToken(
+                    mint = audit.mint,
+                    symbol = audit.symbol.uppercase(Locale.US),
+                    name = audit.name,
+                    priceUsd = audit.priceUsd,
+                    liquidityUsd = audit.liquidityUsd,
+                    safetyScore = score.score,
+                    verdict = score.verdict,
+                ),
+                audit = null,
+                auditScore = null,
+                activeTab = 1,
+                message = "${audit.symbol} loaded in Pay / QR via CoinGecko Onchain (Liq ${SolTagEngine.formatUsd(audit.liquidityUsd)}).",
+            )
+        }
+        lockCoinGeckoRate60s()
     }
 
     // ------------------------------------------------------------------

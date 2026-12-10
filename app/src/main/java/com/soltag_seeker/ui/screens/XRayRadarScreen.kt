@@ -497,6 +497,26 @@ fun XRayRadarScreen(
                         maxLines = 1,
                     )
                 }
+                if (!isDanger && score != null && audit.priceUsd > 0.0) {
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            hardware.vibrateSuccess()
+                            sheetOpen = false
+                            viewModel.useAuditedTokenInPayQr(audit, score)
+                        },
+                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = c.purple, contentColor = Color.White),
+                    ) {
+                        Text(
+                            "Use ${audit.symbol} in Pay / QR (Long-Tail SPL)",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = {

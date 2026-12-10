@@ -488,6 +488,30 @@ class SolTagEngineTest {
         assertEquals(0.095, restored[1].solAmount!!, 0.0001)
     }
 
+    // ------------------------------------------------------------------
+    // 15) Any 51M+ Long-Tail SPL Token Solana Pay URI + Scanned Recipient Round-Trip
+    // ------------------------------------------------------------------
+    @Test
+    fun solanaPay_supportsArbitraryLongTailSplMintAndPreservesScannedRecipient() {
+        val merchantRecipient = SolTagEngine.JUP_MINT
+        val longTailMint = SolTagEngine.SKR_MINT
+        val uri = SolTagEngine.buildSolanaPayUri(
+            recipient = merchantRecipient,
+            amount = 42.5,
+            splToken = longTailMint,
+            label = "Tokyo Ramen",
+            message = "Split 2x via SolTag",
+        )
+        assertTrue(uri.startsWith("solana:$merchantRecipient"))
+        assertTrue(uri.contains("spl-token=$longTailMint"))
+        val parsed = SolTagEngine.parseSolanaPayUri(uri)
+        assertNotNull(parsed)
+        assertEquals(merchantRecipient, parsed!!.recipient)
+        assertEquals(longTailMint, parsed.splToken)
+        assertEquals(42.5, parsed.amount!!, 0.001)
+        assertEquals("Tokyo Ramen", parsed.label)
+    }
+
     private fun hexToBytes(hex: String): ByteArray =
         ByteArray(hex.length / 2) { i -> hex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
 }

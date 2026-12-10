@@ -172,9 +172,19 @@ fun NfcSplitPayScreen(
     }
 
     val fiatPrices = state.market?.pricesInFiat(state.activeFiat) ?: emptyMap()
+    val fiatPerUsd = state.market?.fiatPerUsd(state.activeFiat) ?: profile.fallbackPerUsd
+    val customLt = state.activeLongTailToken
+    LaunchedEffect(customLt?.mint) {
+        if (customLt != null) token = customLt.symbol
+    }
+    val selectedTokenPriceInFiat = if (customLt != null && token == customLt.symbol) {
+        customLt.priceUsd * fiatPerUsd
+    } else {
+        fiatPrices[token]
+    }
     val perPersonCrypto = SolTagEngine.fiatToCryptoDirect(
         fiatAmount = breakdown.grandTotal,
-        tokenPriceInFiat = fiatPrices[token],
+        tokenPriceInFiat = selectedTokenPriceInFiat,
         tokenSymbol = token,
         splitWays = state.splitWays,
     )
@@ -197,12 +207,18 @@ fun NfcSplitPayScreen(
         splitWays = 1,
     ) ?: 0.0
 
-    val recipient = state.address ?: SolTagEngine.WRAPPED_SOL_MINT
-    val splToken = if (token == "SOL") null else SolTagEngine.VERIFIED_MINTS[token]
-    val solanaPayUri = remember(recipient, perPersonCrypto, splToken, state.splitWays, openAmountReceive) {
+    // Receive QR ALWAYS points to YOUR connected wallet; Send/Pay targets the ACTUAL scanned Solana Pay recipient when present!
+    val receiveRecipient = state.address ?: SolTagEngine.WRAPPED_SOL_MINT
+    val payTargetRecipient = state.scannedPayRecipient?.takeIf { SolTagEngine.isValidBase58Address(it) } ?: receiveRecipient
+    val splToken = when {
+        token == "SOL" -> null
+        customLt != null && token == customLt.symbol -> customLt.mint
+        else -> SolTagEngine.VERIFIED_MINTS[token]
+    }
+    val solanaPayUri = remember(receiveRecipient, perPersonCrypto, splToken, state.splitWays, openAmountReceive) {
         if (!openAmountReceive && perPersonCrypto != null && perPersonCrypto > 0) {
             SolTagEngine.buildSolanaPayUri(
-                recipient = recipient,
+                recipient = receiveRecipient,
                 amount = perPersonCrypto,
                 splToken = splToken,
                 label = "SolTag",
@@ -210,7 +226,7 @@ fun NfcSplitPayScreen(
             )
         } else {
             SolTagEngine.buildSolanaPayUri(
-                recipient = recipient,
+                recipient = receiveRecipient,
                 amount = null,
                 splToken = splToken,
                 label = "SolTag Receive",
@@ -392,16 +408,41 @@ fun NfcSplitPayScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            // Compact Monochrome Token Row
+            // Compact Token Row (Standard + ANY Audited 51M+ CoinGecko Long-Tail Token!)
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                listOf("SOL", "USDC", "JUP", "BONK", "NVDAx").forEach { sym ->
+                val baseTokens = listOf("SOL", "USDC", "JUP", "BONK", "NVDAx")
+                val tokenChoices = if (customLt != null && customLt.symbol !in baseTokens) {
+                    listOf(customLt.symbol) + baseTokens
+                } else {
+                    baseTokens
+                }
+                tokenChoices.forEach { sym ->
+                    val isLongTailChip = customLt != null && sym == customLt.symbol
                     LuxuryPillChip(
-                        label = sym,
+                        label = if (isLongTailChip) "$sym ★" else sym,
                         selected = token == sym,
+                        selectedColor = if (isLongTailChip) c.purple else c.accent,
                         onClick = { hardware.vibrateTick(); token = sym },
+                    )
+                }
+            }
+            if (customLt != null && token == customLt.symbol) {
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = c.purple.copy(alpha = 0.12f),
+                    border = BorderStroke(0.75.dp, c.purple.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        "✓ Long-Tail Token (${customLt.name}) • Liq ${SolTagEngine.formatUsd(customLt.liquidityUsd)} • Safety ${customLt.safetyScore}/100 • CoinGecko Onchain",
+                        color = c.purple,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }
             }
@@ -446,7 +487,7 @@ fun NfcSplitPayScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Scan to send funds directly to ${SolTagEngine.shortAddress(recipient)}",
+                        "Scan to send funds directly to ${SolTagEngine.shortAddress(receiveRecipient)}",
                         color = c.textSecondary,
                         fontSize = 11.sp,
                     )
@@ -948,6 +989,41 @@ fun NfcSplitPayScreen(
         }
 
         // ---- 4) Primary Seeker Connect Execution CTA ----
+        if (state.scannedPayRecipient != null) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = c.elevated,
+                border = BorderStroke(0.75.dp, c.accent.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Paying → ${state.scannedPayLabel ?: "Recipient"} (${SolTagEngine.shortAddress(payTargetRecipient)})",
+                        color = c.accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Clear",
+                        color = c.textMuted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable {
+                            hardware.vibrateTick()
+                            viewModel.clearScannedPayRecipient()
+                        },
+                    )
+                }
+            }
+        }
         val validServerAddr = state.serverWalletInput.takeIf { state.directTipToServer && SolTagEngine.isValidBase58Address(it) }
         Button(
             onClick = {
@@ -957,7 +1033,7 @@ fun NfcSplitPayScreen(
                 } else {
                     hardware.vibrateSuccess()
                     onExecuteAtomicSol(
-                        recipient,
+                        payTargetRecipient,
                         perPersonBillSol,
                         perPersonTipSol,
                         validServerAddr,
