@@ -31,7 +31,7 @@ object GlobalCommerceAndSolanaEngine {
 
     // Ed25519 prime field p = 2^255 - 19 and curve constant d = -121665 / 121666 mod p
     private val ED25519_P: BigInteger = BigInteger.ONE.shiftLeft(255).subtract(BigInteger.valueOf(19))
-    private val ED25519_P_MINUS_2: BigInteger = ED25519_P.subtract(BigInteger.TWO)
+    private val ED25519_P_MINUS_2: BigInteger = ED25519_P.subtract(BigInteger.valueOf(2L))
     private val ED25519_P_MINUS_1_DIV_2: BigInteger = ED25519_P.subtract(BigInteger.ONE).shiftRight(1)
     private val ED25519_D: BigInteger = BigInteger.valueOf(-121665L)
         .multiply(BigInteger.valueOf(121666L).modPow(ED25519_P_MINUS_2, ED25519_P))
