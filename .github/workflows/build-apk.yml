@@ -43,20 +43,22 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Rename APK for release
-        run: cp app/build/outputs/apk/debug/app-debug.apk SolTag-v3.0.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk SolTag-v3.1.apk
 
       - name: Publish GitHub Release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.0.${{ github.run_number }}
-          name: SolTag v3.0.${{ github.run_number }}
-          files: SolTag-v3.0.apk
+          tag_name: v3.1.${{ github.run_number }}
+          name: SolTag v3.1.${{ github.run_number }}
+          files: SolTag-v3.1.apk
           body: |
-            **SolTag v3.0 — Every Price. Every Rail. One Tap.** *(Pure Solana × CoinGecko Clean Release)*
-            - **Live CoinGecko Spot vs Jupiter DEX Quote (`lite-api.jup.ag`):** Compares CoinGecko fair value against live Solana DEX execution (`outAmount USDC`, `Price Impact %`, DEX route) with automatic thin-liquidity warning for ANY of CoinGecko's 51M+ Long-Tail Solana tokens
-            - **Pay / Split with ANY Audited Long-Tail Token (`X-Ray → Pay / QR`):** Audit any Solana token (GT Trust Score, Holders, Top-10%, Mint/Freeze, 24h OHLCV) and load it directly into `Pay / QR` as a verified `Solana Pay SPL Token QR`
-            - **100% Honest, Zero External Web2 Brands:** Clean Solana-native UI with real scanned Solana Pay recipient routing, Atomic 2-Leg SOL Transfer (Bill + Direct Server Tip / Tip Pass), P2P Social Lending, Persistent Transaction History (`Recent Activity` + Solscan ↗), 2-Layer 6-Digit Step-Up PIN, and Fast 4s Zero-Key Proxy Circuit-Breaker
+            **SolTag v3.1 — Every Price. Every Rail. One Tap.** *(End-to-End Long-Tail Execution Guard Release)*
+            - **Real SPL Token / Token-2022 On-Chain Transfers (`TransferChecked` + `CreateIdempotent` ATA):** Pure-math Ed25519 PDA ATA derivation (verified byte-exact on Solana Mainnet) executes real SPL transfers via Seeker Connect MWA 2.0, alongside Atomic 2-Leg SOL transfers
+            - **Active Long-Tail Execution Guard:** Combines CoinGecko Onchain Pro security (`is_honeypot`, `gt_score`, liquidity) + live Jupiter DEX quote (`priceImpactPct`, spread) to gate high-risk tokens before wallet signing
+            - **Live Long-Tail SPL Portfolio (`Wallet`):** Scans real SPL & Token-2022 holdings (`getTokenAccountsByOwner`) + batch CoinGecko Onchain Pro valuation (`/tokens/multi/{mints}`) with 1-tap `X-Ray` and `Pay`
+            - **CoinGecko Oracle P2P Lending (`Lend`):** Tracks live `FX Drift %` since loan entry with toggleable `CoinGecko Fiat-Peg` vs `Fixed Entry SOL` repayments
+            - **Zero External Web2 Dead Code & 5 Core Bugs Fixed:** Full Solana Pay SPL + Open-Amount QR routing, preserved X-Ray state, non-intrusive judge UX (zero nag popups when PIN is OFF)
             - Attribution: **Data by CoinGecko API** • Security: Zero API keys bundled in this APK
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -187,30 +187,6 @@ object SolTagEngine {
     }
 
     // ------------------------------------------------------------------
-    // 1b) Backwards-compatible EMVCo / QRIS wrapper (delegates to 11-rail global parser)
-    // ------------------------------------------------------------------
-    data class EmvQrisInfo(
-        val merchantName: String,
-        val merchantCity: String,
-        val currency: String,
-        val amount: Double?,
-        val railName: String = "EMVCo QR",
-        val countryCode: String = "ID",
-    )
-
-    fun parseEmvQrisPayload(raw: String?): EmvQrisInfo? {
-        val qr = GlobalCommerceAndSolanaEngine.parseGlobalPaymentQr(raw) ?: return null
-        if (qr.isSolanaPay) return null
-        return EmvQrisInfo(
-            merchantName = qr.merchantName,
-            merchantCity = qr.merchantCity,
-            currency = qr.currency,
-            amount = qr.amount,
-            railName = qr.railName,
-            countryCode = qr.countryCode,
-        )
-    }
-
     // ------------------------------------------------------------------
     // 2) Purchasing Power & Split-Bill Converter (Live CoinGecko Multi-Fiat)
     // ------------------------------------------------------------------

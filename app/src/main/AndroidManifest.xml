@@ -49,14 +49,14 @@
                 <data android:scheme="solana" />
             </intent-filter>
 
-            <!-- Android Share Sheet: Share Solana mints OR Marketplace product links (Amazon, Shopee, Tokopedia, etc.) -->
+            <!-- Android Share Sheet: Share Solana mints, Solana Pay URIs, or plain price text -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
 
-            <!-- Android Share Sheet: Share ANY Marketplace / Receipt Screenshot for On-Device ML Kit OCR -->
+            <!-- Android Share Sheet: Share Receipt / Price-Tag Screenshot for On-Device ML Kit OCR -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

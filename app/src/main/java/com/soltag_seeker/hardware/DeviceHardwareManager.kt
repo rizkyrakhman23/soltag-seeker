@@ -121,8 +121,7 @@ class DeviceHardwareManager(private val context: Context) {
     }
 
     /**
-     * Real on-device ML Kit OCR for screenshots shared from Shopee, Tokopedia, Amazon,
-     * TikTok Shop, App Store, Google Play, or picked from the user's gallery.
+     * Real on-device ML Kit OCR for price-tag or receipt images shared or picked from the gallery.
      */
     fun scanImageUriWithOcr(uri: Uri, onResult: (String?) -> Unit) {
         try {

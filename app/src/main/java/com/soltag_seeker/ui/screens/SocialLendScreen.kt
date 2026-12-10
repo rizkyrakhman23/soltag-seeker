@@ -108,6 +108,7 @@ fun SocialLendScreen(
     var interestInput by remember { mutableStateOf("0") }
     var scheduleType by remember { mutableStateOf(SocialLoanEngine.ScheduleType.MONTHLY) }
     var installmentCount by remember { mutableStateOf(3) }
+    var fiatPeggedOracle by remember { mutableStateOf(true) }
     var draftLoanId by remember { mutableStateOf(UUID.randomUUID().toString().take(8)) }
     var showContractQr by remember { mutableStateOf(false) }
 
@@ -300,6 +301,26 @@ fun SocialLendScreen(
                 }
             }
 
+            // CoinGecko Oracle Settlement Mode (Fiat-Pegged vs Fixed Entry SOL)
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                LuxuryPillChip(
+                    label = "CoinGecko Fiat-Peg",
+                    selected = fiatPeggedOracle,
+                    selectedColor = c.accent,
+                    onClick = { hardware.vibrateTick(); fiatPeggedOracle = true },
+                )
+                LuxuryPillChip(
+                    label = "Fixed Entry SOL",
+                    selected = !fiatPeggedOracle,
+                    selectedColor = c.cyan,
+                    onClick = { hardware.vibrateTick(); fiatPeggedOracle = false },
+                )
+            }
+
             // Spacious 2-Column Terms Summary (ZERO overlapping or wrapped values!)
             Spacer(Modifier.height(12.dp))
             Surface(
@@ -381,6 +402,7 @@ fun SocialLendScreen(
                                 scheduleType = scheduleType,
                                 installmentCount = installmentCount,
                                 id = draftLoanId,
+                                fiatPeggedOracle = fiatPeggedOracle,
                             )
                             draftLoanId = UUID.randomUUID().toString().take(8)
                             showContractQr = false
@@ -539,14 +561,28 @@ private fun LoanLedgerCard(
         )
         Spacer(Modifier.height(10.dp))
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            val oracle = remember(loan, solPriceInLoanFiat) {
+                SocialLoanEngine.computeOracleSettlement(loan, solPriceInLoanFiat)
+            }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 RowLabelValue("Paid (${loan.installmentsPaid}/${loan.installmentCount})", SolTagEngine.formatFiat(loan.paidFiat, loan.currency), valueColor = c.lime)
-                val remSol = if (solPriceInLoanFiat > 0) loan.remainingFiat / solPriceInLoanFiat else 0.0
                 RowLabelValue(
                     "Remaining (${loan.remainingInstallments}x)",
                     SolTagEngine.formatFiat(loan.remainingFiat, loan.currency) +
-                        if (remSol > 0 && !isPaidOff) " (≈ ${"%.4f".format(Locale.US, remSol)} SOL)" else "",
+                        if (oracle.remainingSol > 0 && !isPaidOff) " (≈ ${"%.4f".format(Locale.US, oracle.remainingSol)} SOL)" else "",
                     valueColor = if (isPaidOff) c.lime else c.textPrimary,
+                )
+                val oracleBadge = if (oracle.isFiatPegged) "CoinGecko Fiat-Peg" else "Fixed Entry SOL"
+                val driftStr = oracle.fxDriftPercent?.let { d ->
+                    " • FX Drift ${"%+.2f%%".format(Locale.US, d)}"
+                } ?: ""
+                RowLabelValue(
+                    "Oracle Mode",
+                    "$oracleBadge$driftStr",
+                    valueColor = when {
+                        oracle.fxDriftPercent != null && kotlin.math.abs(oracle.fxDriftPercent) >= 3.0 -> c.amber
+                        else -> c.cyan
+                    },
                 )
             }
         }

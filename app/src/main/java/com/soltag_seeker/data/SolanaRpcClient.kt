@@ -28,6 +28,15 @@ data class SeekerPerks(
     val liveRefreshUnlocked: Boolean get() = hasSkr || hasSgt
 }
 
+data class WalletSplHolding(
+    val mint: String,
+    val tokenAccount: String,
+    val uiAmount: Double,
+    val decimals: Int,
+    val isToken2022: Boolean,
+    val cluster: String,
+)
+
 /**
  * Pure OkHttp Solana JSON-RPC client:
  * 1) Devnet SOL balance (`getBalance`)
@@ -133,6 +142,56 @@ class SolanaRpcClient {
                 SeekerPerks(false, 0.0, false, "Perk check unavailable offline", 0)
             }
         }
+
+    /**
+     * Reads ALL positive-balance SPL & Token-2022 holdings for a Solana address via RPC
+     * `getTokenAccountsByOwner` (jsonParsed). Aggregates multiple ATAs of the same mint.
+     */
+    suspend fun getWalletSplHoldings(
+        address: String,
+        rpcUrl: String = MAINNET_URL,
+        clusterLabel: String = "mainnet",
+    ): List<WalletSplHolding> = withContext(Dispatchers.IO) {
+        try {
+            val byMint = linkedMapOf<String, WalletSplHolding>()
+            for (program in listOf(TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID)) {
+                val params = JSONArray()
+                    .put(address)
+                    .put(JSONObject().put("programId", program))
+                    .put(JSONObject().put("encoding", "jsonParsed"))
+                val body = rpc(rpcUrl, "getTokenAccountsByOwner", params) ?: continue
+                val values = JSONObject(body).optJSONObject("result")?.optJSONArray("value") ?: JSONArray()
+                for (i in 0 until values.length()) {
+                    val item = values.optJSONObject(i) ?: continue
+                    val pubkey = item.optString("pubkey", "")
+                    val info = item.optJSONObject("account")?.optJSONObject("data")
+                        ?.optJSONObject("parsed")?.optJSONObject("info") ?: continue
+                    val mint = info.optString("mint", "")
+                    val tokenAmt = info.optJSONObject("tokenAmount") ?: continue
+                    val uiAmt = tokenAmt.optDouble("uiAmount", 0.0)
+                    val dec = tokenAmt.optInt("decimals", 6)
+                    if (mint.isNotBlank() && uiAmt > 0.0) {
+                        val existing = byMint[mint]
+                        if (existing == null) {
+                            byMint[mint] = WalletSplHolding(
+                                mint = mint,
+                                tokenAccount = pubkey,
+                                uiAmount = uiAmt,
+                                decimals = dec,
+                                isToken2022 = program == TOKEN_2022_PROGRAM_ID,
+                                cluster = clusterLabel,
+                            )
+                        } else {
+                            byMint[mint] = existing.copy(uiAmount = existing.uiAmount + uiAmt)
+                        }
+                    }
+                }
+            }
+            byMint.values.sortedByDescending { it.uiAmount }.take(25)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
 
     private fun rpc(url: String, method: String, params: JSONArray): String? {
         val payload = JSONObject()

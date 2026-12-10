@@ -507,7 +507,7 @@ object GlobalLocalization {
             scanAction = "Scanner",
             pickScreenshot = "Capture",
             readyToScanTitle = "PRÊT À SCANNER",
-            readyToScanHint = "Visez un ticket, un prix, un QR SEPA ou partagez une capture screenshots.",
+            readyToScanHint = "Visez un ticket, un prix, un QR Solana Pay ou importez une capture.",
             sendToSplitCta = "Partager & Payer via Solana",
             splitTitle = "Partage, Pourboire & NFC",
             totalBillLabel = "Montant de base",

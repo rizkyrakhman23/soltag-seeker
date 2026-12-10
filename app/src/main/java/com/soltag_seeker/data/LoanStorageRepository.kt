@@ -57,6 +57,8 @@ class LoanStorageRepository(context: Context) {
                     createdAtMs = o.optLong("createdAtMs", System.currentTimeMillis()),
                     fundingTxSignature = o.optString("fundingTxSignature").takeIf { it.isNotBlank() },
                     payments = payments,
+                    entrySolPriceFiat = o.optDouble("entrySolPriceFiat", 0.0),
+                    fiatPeggedOracle = o.optBoolean("fiatPeggedOracle", true),
                 )
             }
             list.sortedByDescending { it.createdAtMs }
@@ -99,7 +101,9 @@ class LoanStorageRepository(context: Context) {
                     .put("status", l.status.name)
                     .put("createdAtMs", l.createdAtMs)
                     .put("fundingTxSignature", l.fundingTxSignature ?: "")
-                    .put("payments", pArr),
+                    .put("payments", pArr)
+                    .put("entrySolPriceFiat", l.entrySolPriceFiat)
+                    .put("fiatPeggedOracle", l.fiatPeggedOracle),
             )
         }
         prefs.edit().putString(KEY_LOANS, arr.toString()).apply()

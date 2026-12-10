@@ -56,7 +56,6 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -100,7 +99,6 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.soltag_seeker.MainViewModel
-import com.soltag_seeker.domain.GlobalCommerceAndSolanaEngine
 import com.soltag_seeker.domain.RegionalCultureEngine
 import com.soltag_seeker.domain.SocialLoanEngine
 import com.soltag_seeker.domain.SolTagEngine
@@ -119,10 +117,10 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Tab 1 — TagLens (Luxury Minimalist Optical Lens & Online Shopping Companion).
+ * Tab 1 — TagLens (Luxury Minimalist Optical Lens for Real-World Prices & Solana QRs).
  * - Precision 4-corner L-bracket viewfinder
  * - Live CameraX (1280x720) alternating-frame ML Kit OCR + ALL-FORMAT Barcode/QR
- * - 11 Global Payment QR Rails + P2P Loan QR + Marketplace Screenshot OCR
+ * - Solana Pay QR (SOL & SPL), Token Mint QR, P2P Loan QR & Price Screenshot OCR
  * - Live CoinGecko Spot conversion into SOL, USDC, JUP, xStocks (NVDAx/TSLAx) & Gold (XAU)
  */
 @Composable
@@ -273,7 +271,6 @@ fun TagLensScreen(
                             lastBarcodeText = raw
                             hardware.vibrateSuccess()
                             val loanQr = SocialLoanEngine.parseLoanContractQr(raw)
-                            val globalQr = GlobalCommerceAndSolanaEngine.parseGlobalPaymentQr(raw)
                             val solPay = SolTagEngine.parseSolanaPayUri(raw)
                             val mint = SolTagEngine.extractSolanaMintFromSharedText(raw)
                             when {
@@ -281,11 +278,6 @@ fun TagLensScreen(
                                     cameraOpen = false
                                     torchOn = false
                                     viewModel.onLoanContractQrScanned(loanQr)
-                                }
-                                globalQr != null && !globalQr.isSolanaPay -> {
-                                    cameraOpen = false
-                                    torchOn = false
-                                    viewModel.onGlobalPaymentQrDetected(globalQr)
                                 }
                                 solPay != null -> {
                                     cameraOpen = false
@@ -325,7 +317,7 @@ fun TagLensScreen(
                 )
             }
         } else {
-            // Sleek Matte Launch Dock (Camera + Marketplace Screenshot)
+            // Sleek Matte Launch Dock (Camera + Price Screenshot OCR)
             GlassCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -378,31 +370,6 @@ fun TagLensScreen(
                             Spacer(Modifier.width(6.dp))
                             Text(strings.pickScreenshot, color = c.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                    }
-                }
-            }
-        }
-
-        // Detected Screenshot / Shared Link Currency Context (Zero External Company Ads)
-        state.lastMarketplace?.let { mk ->
-            GlassCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.ShoppingBag, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "Screenshot OCR • ${mk.countryCode} (${mk.inferredCurrency})",
-                            color = c.textPrimary,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            if (mk.detectedPrice != null) "Price extracted on-device via ML Kit" else "Enter exact price in Pay / QR",
-                            color = c.textSecondary,
-                            fontSize = 11.sp,
-                        )
                     }
                 }
             }
@@ -469,12 +436,7 @@ fun TagLensScreen(
                     verticalAlignment = Alignment.Top,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        val headerBadge = when {
-                            state.lastGlobalQr != null -> "${state.lastGlobalQr!!.railName.uppercase(Locale.US)} • NET"
-                            state.lastMarketplace != null -> "${state.lastMarketplace!!.platformName.uppercase(Locale.US)}"
-                            state.ocrLocked -> "LOCKED"
-                            else -> "LIVE OCR"
-                        }
+                        val headerBadge = if (state.ocrLocked) "LOCKED" else "LIVE OCR"
                         Text(
                             headerBadge,
                             color = c.accent,
@@ -494,7 +456,7 @@ fun TagLensScreen(
                             )
                         }
                         Text(
-                            state.lastGlobalQr?.let { "${it.merchantName} • ${it.merchantCity}" } ?: tag.rawMatch,
+                            tag.rawMatch,
                             color = c.textMuted,
                             fontSize = 11.sp,
                             maxLines = 1,
@@ -737,8 +699,7 @@ fun TagLensScreen(
                         ShareFlexCardRenderer.shareTagLensCard(
                             context = context,
                             headlineFiat = formattedFiat,
-                            subtitle = state.lastGlobalQr?.let { "${it.railName} • ${it.merchantName}" }
-                                ?: "Live Purchasing Power • Save ~$fxSaveStr FX",
+                            subtitle = "Live Purchasing Power • Save ~$fxSaveStr FX",
                             metrics = listOf(
                                 ShareFlexCardRenderer.FlexMetric("Solana", "${SolTagEngine.formatCrypto(solQty, "SOL")} SOL", "#14F195"),
                                 ShareFlexCardRenderer.FlexMetric("Gold Spot", goldStr, "#F59E0B"),

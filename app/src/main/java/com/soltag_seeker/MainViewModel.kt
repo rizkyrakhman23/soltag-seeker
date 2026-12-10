@@ -28,6 +28,7 @@ import com.soltag_seeker.data.TransactionHistoryRepository
 import com.soltag_seeker.data.TransactionRecord
 import com.soltag_seeker.data.TrendingPool
 import com.soltag_seeker.data.TxCategory
+import com.soltag_seeker.data.ValuedSplHolding
 import com.soltag_seeker.domain.AppLanguage
 import com.soltag_seeker.domain.AppThemeMode
 import com.soltag_seeker.domain.GlobalCommerceAndSolanaEngine
@@ -59,6 +60,9 @@ data class ActiveLongTailToken(
     val safetyScore: Int,
     val verdict: SolTagEngine.SafetyVerdict,
     val decimals: Int = 6,
+    val isHoneypot: Boolean? = null,
+    val isToken2022: Boolean = false,
+    val gtScore: Double? = null,
 )
 
 data class SolTagUiState(
@@ -71,6 +75,10 @@ data class SolTagUiState(
     val balanceLoading: Boolean = false,
     val perks: SeekerPerks? = null,
     val perksLoading: Boolean = false,
+    // Live Wallet Long-Tail SPL Portfolio (RPC getTokenAccountsByOwner + Batch CoinGecko Onchain Pro)
+    val splHoldings: List<ValuedSplHolding> = emptyList(),
+    val splHoldingsLoading: Boolean = false,
+    val watchedPortfolioAddress: String? = null,
     // Global Localization, Theme (Dark/Light/Auto), Privacy Mask & Optional 6-Digit PIN Lock
     val language: AppLanguage = AppLanguage.EN,
     val themeMode: AppThemeMode = AppThemeMode.DARK,
@@ -84,10 +92,8 @@ data class SolTagUiState(
     val trendingLive: Boolean = false,
     val proxyHealth: ProxyHealthResult? = null,
     val proxyHealthLoading: Boolean = false,
-    // Tab 1 & 2: Live OCR + 11 Global QR Rails + 12+ Marketplaces + 26 Currencies + 6 Cultural Archetypes
+    // Tab 1 & 2: Live OCR + Solana Pay QR + 26 Currencies + 6 Cultural Archetypes
     val detectedTag: SolTagEngine.ParsedPriceTag? = null,
-    val lastGlobalQr: GlobalCommerceAndSolanaEngine.GlobalPaymentQr? = null,
-    val lastMarketplace: GlobalCommerceAndSolanaEngine.MarketplaceContext? = null,
     val ocrLocked: Boolean = false,
     val geoCurrency: GeoCurrencyResult = GeoCurrencyResult("USD", "US", "Device Locale"),
     val cultureSourceLabel: String = "Device Locale",
@@ -195,8 +201,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (address != null) {
                     refreshBalance()
                     refreshPerks()
+                    refreshWalletSplPortfolio()
                 } else {
-                    _uiState.update { it.copy(solBalance = null, perks = null) }
+                    _uiState.update { it.copy(solBalance = null, perks = null, splHoldings = emptyList()) }
                     stopLiveRefresh()
                 }
             }
@@ -327,6 +334,61 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Executes a REAL SPL Token / Token-2022 transfer on-chain via SeekerConnect.signAndSendTransactions:
+     * Instruction 0: AssociatedTokenProgram::CreateIdempotent (ensures destination ATA exists)
+     * Instruction 1: TokenProgram::TransferChecked (transfers exact raw units + decimals)
+     */
+    fun executeSplTokenTransfer(
+        host: ComponentActivity,
+        recipient: String,
+        mint: String,
+        symbol: String,
+        uiAmount: Double,
+        decimals: Int,
+        isToken2022: Boolean,
+        fiatLabel: String,
+    ) = host.lifecycleScope.launch {
+        perform {
+            val payer = checkNotNull(_uiState.value.address) { "Connect wallet first." }
+            val rawUnits = GlobalCommerceAndSolanaEngine.uiAmountToRawUnits(uiAmount, decimals)
+            require(rawUnits > 0L) { "Transfer amount must be > 0 $symbol." }
+            val blockhash = rpcClient.getLatestBlockhash(SolanaRpcClient.DEVNET_URL)
+                ?: throw IllegalStateException("Solana Devnet RPC unreachable for recent blockhash.")
+            val tokenProg = if (isToken2022) {
+                GlobalCommerceAndSolanaEngine.TOKEN_2022_PROGRAM_ID
+            } else {
+                GlobalCommerceAndSolanaEngine.TOKEN_PROGRAM_ID
+            }
+            val txBytes = GlobalCommerceAndSolanaEngine.buildSplTokenTransferTransaction(
+                payerBase58 = payer,
+                recipientBase58 = recipient,
+                mintBase58 = mint,
+                rawAmount = rawUnits,
+                decimals = decimals,
+                recentBlockhashBase58 = blockhash,
+                tokenProgramId = tokenProg,
+                createDestAtaIdempotent = true,
+            )
+            val sigBytes = seekerConnect.signAndSendTransactions(host, listOf(txBytes)).single()
+            val sigBase58 = Base58.encodeToString(sigBytes)
+            _uiState.update { it.copy(lastSignature = sigBase58) }
+            refreshBalance()
+            refreshWalletSplPortfolio()
+            val qtyStr = SolTagEngine.formatCrypto(uiAmount, symbol)
+            recordTx(
+                category = TxCategory.TRANSFER,
+                title = "SPL Transfer ($qtyStr $symbol)",
+                subtitle = "To ${SolTagEngine.shortAddress(recipient)} • TransferChecked",
+                fiatLabel = fiatLabel,
+                solAmount = null,
+                signature = sigBase58,
+                isOnChainTx = true,
+            )
+            "SPL Transfer ($qtyStr $symbol) sent! Tx: $sigBase58"
+        }
+    }
+
     /** Generates a REAL self-custodial Ed25519 Digital Cash Tip Pass locally on-device. */
     fun generateDigitalCashTipPass(tipSol: Double, tipFiatLabel: String) {
         val safeSol = tipSol.coerceAtLeast(0.0001)
@@ -346,7 +408,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Funds ONLY the generated Digital Cash Tip Pass on-chain (e.g. when the meal was paid by cash/QRIS). */
+    /** Funds ONLY the generated Digital Cash Tip Pass on-chain (e.g. when the meal was paid separately). */
     fun fundTipPassOnlyOnChain(host: ComponentActivity) = host.lifecycleScope.launch {
         val pass = _uiState.value.activeTipPass ?: return@launch
         perform {
@@ -460,11 +522,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         installmentCount: Int,
         id: String,
         fundingTxSignature: String? = null,
+        fiatPeggedOracle: Boolean = true,
     ) {
         val myWallet = _uiState.value.address ?: SolTagEngine.WRAPPED_SOL_MINT
         val cleanCounterparty = counterpartyWallet.trim().takeIf { SolTagEngine.isValidBase58Address(it) } ?: SolTagEngine.WRAPPED_SOL_MINT
         val lenderWallet = if (role == SocialLoanEngine.LoanRole.LENDER) myWallet else cleanCounterparty
         val borrowerWallet = if (role == SocialLoanEngine.LoanRole.BORROWER) myWallet else cleanCounterparty
+        val entrySolPrice = _uiState.value.market?.quote("SOL")?.priceIn(currency) ?: 0.0
 
         val agreement = SocialLoanEngine.createAgreement(
             role = role,
@@ -479,6 +543,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             initialStatus = SocialLoanEngine.LoanStatus.ACTIVE,
             fundingTxSignature = fundingTxSignature,
             id = id,
+            entrySolPriceFiat = entrySolPrice,
+            fiatPeggedOracle = fiatPeggedOracle,
         )
         val updated = listOf(agreement) + _uiState.value.loans.filterNot { it.id == agreement.id }
         loanStorage.saveLoans(updated)
@@ -566,8 +632,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else -> loan.nextDueFiat
         }
         if (payFiat <= 0.0) return@launch
-        val solPrice = _uiState.value.market?.quote("SOL")?.priceIn(loan.currency) ?: 0.0
-        val paySol = if (solPrice > 0.0) (payFiat / solPrice) else 0.0
+        val liveSolPrice = _uiState.value.market?.quote("SOL")?.priceIn(loan.currency) ?: 0.0
+        val effectiveSolPrice = when {
+            loan.fiatPeggedOracle && liveSolPrice > 0.0 -> liveSolPrice
+            !loan.fiatPeggedOracle && loan.entrySolPriceFiat > 0.0 -> loan.entrySolPriceFiat
+            liveSolPrice > 0.0 -> liveSolPrice
+            else -> loan.entrySolPriceFiat
+        }
+        val paySol = if (effectiveSolPrice > 0.0) (payFiat / effectiveSolPrice) else 0.0
 
         if (executeOnChain && _uiState.value.address != null && SolTagEngine.isValidBase58Address(loan.lenderWallet)) {
             perform {
@@ -782,7 +854,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ------------------------------------------------------------------
-    // OCR Tag Capture + 11 Global QR Rails + 12+ Online Marketplaces
+    // OCR Tag Capture + Solana Pay QR + Token Mint Deep-Links (Zero Web2 Ads)
     // ------------------------------------------------------------------
     fun onOcrPriceDetected(tag: SolTagEngine.ParsedPriceTag) {
         if (_uiState.value.ocrLocked) return
@@ -790,7 +862,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 detectedTag = tag,
-                lastGlobalQr = null,
                 activeFiat = profile.code,
                 activeFiatAmount = tag.amount,
                 cultureSourceLabel = "Live OCR (${profile.code})",
@@ -808,35 +879,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 detectedTag = null,
-                lastGlobalQr = null,
-                lastMarketplace = null,
                 ocrLocked = false,
             )
         }
-    }
-
-    fun onGlobalPaymentQrDetected(qr: GlobalCommerceAndSolanaEngine.GlobalPaymentQr) {
-        val profile = RegionalCultureEngine.profileFor(qr.currency)
-        val amt = qr.amount ?: profile.defaultSampleAmount
-        _uiState.update {
-            it.copy(
-                lastGlobalQr = qr,
-                lastMarketplace = null,
-                detectedTag = SolTagEngine.ParsedPriceTag(amt, profile.code, "${qr.railName}: ${qr.merchantName}", isNetReceipt = true),
-                activeFiat = profile.code,
-                activeFiatAmount = amt,
-                cultureSourceLabel = "${qr.railName} (${qr.countryCode})",
-                isNetReceipt = true,
-                menuTaxDeltaPercent = 0.0, // Merchant QRs are ALWAYS Net!
-                tipPercent = profile.defaultTipPercent,
-                customTipFlatFiat = null,
-                roundUpEnabled = false,
-                ocrLocked = true,
-                activeTab = 1, // Jump directly to Pay / QR ready to pay!
-                message = "${qr.railName} • ${qr.merchantName} (${SolTagEngine.formatFiat(amt, profile.code)}) — Ready to Pay!",
-            )
-        }
-        lockCoinGeckoRate60s()
     }
 
     fun handleSharedScreenshotOcr(ocrText: String?) {
@@ -844,36 +889,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(message = "Could not detect readable price text in that image. Try cropping closer to the price.") }
             return
         }
-        val marketCtx = GlobalCommerceAndSolanaEngine.detectMarketplaceFromText(ocrText, _uiState.value.activeFiat)
-        val inferredFiat = marketCtx?.inferredCurrency ?: _uiState.value.activeFiat
-        val priceTag = SolTagEngine.extractPriceTagFromOcrText(ocrText, inferredFiat)
+        val priceTag = SolTagEngine.extractPriceTagFromOcrText(ocrText, _uiState.value.activeFiat)
         if (priceTag != null) {
             val profile = RegionalCultureEngine.profileFor(priceTag.currency)
             _uiState.update {
                 it.copy(
                     detectedTag = priceTag,
-                    lastMarketplace = marketCtx,
-                    lastGlobalQr = null,
                     activeFiat = profile.code,
                     activeFiatAmount = priceTag.amount,
-                    cultureSourceLabel = marketCtx?.let { m -> "${m.platformName} (${m.countryCode})" } ?: "Screenshot OCR",
-                    isNetReceipt = priceTag.isNetReceipt || marketCtx != null,
+                    cultureSourceLabel = "Screenshot OCR (${profile.code})",
+                    isNetReceipt = priceTag.isNetReceipt,
                     menuTaxDeltaPercent = 0.0,
                     ocrLocked = true,
                     activeTab = 0,
-                    message = marketCtx?.let { m -> "${m.platformName} screenshot read: ${SolTagEngine.formatFiat(priceTag.amount, profile.code)}" }
-                        ?: "Screenshot OCR detected ${SolTagEngine.formatFiat(priceTag.amount, profile.code)}",
-                )
-            }
-        } else if (marketCtx != null) {
-            val profile = RegionalCultureEngine.profileFor(marketCtx.inferredCurrency)
-            _uiState.update {
-                it.copy(
-                    lastMarketplace = marketCtx,
-                    activeFiat = profile.code,
-                    cultureSourceLabel = "${marketCtx.platformName} (${marketCtx.countryCode})",
-                    activeTab = 1,
-                    message = "${marketCtx.platformName} detected (${profile.code}) — enter the exact item price below.",
+                    message = "Screenshot OCR detected ${SolTagEngine.formatFiat(priceTag.amount, profile.code)}",
                 )
             }
         } else {
@@ -888,9 +917,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             onLoanContractQrScanned(loanQr)
             return
         }
-        // 1) Check Solana Pay URI first
+        // 1) Check Solana Pay URI first (BOTH exact-amount AND open-amount Receive QRs!)
         val solPay = SolTagEngine.parseSolanaPayUri(text)
-        if (solPay != null && solPay.amount != null) {
+        if (solPay != null) {
             handleSolanaDeepLink(text)
             return
         }
@@ -901,35 +930,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             auditMint(mint, switchToXRayTab = true)
             return
         }
-        // 3) Check Global / Local Online Marketplace Link (Amazon, Shopee, Tokopedia, TikTok Shop, Lazada, etc.)
-        val marketCtx = GlobalCommerceAndSolanaEngine.detectMarketplaceFromText(text, _uiState.value.activeFiat)
-        if (marketCtx != null) {
-            val profile = RegionalCultureEngine.profileFor(marketCtx.inferredCurrency)
-            val price = marketCtx.detectedPrice
-            _uiState.update {
-                it.copy(
-                    lastMarketplace = marketCtx,
-                    lastGlobalQr = null,
-                    activeFiat = profile.code,
-                    activeFiatAmount = price ?: it.activeFiatAmount,
-                    detectedTag = price?.let { p ->
-                        SolTagEngine.ParsedPriceTag(p, profile.code, "${marketCtx.platformName}", isNetReceipt = true)
-                    },
-                    cultureSourceLabel = "${marketCtx.platformName} (${marketCtx.countryCode})",
-                    isNetReceipt = true,
-                    menuTaxDeltaPercent = 0.0,
-                    ocrLocked = price != null,
-                    activeTab = if (price != null) 0 else 1,
-                    message = if (price != null) {
-                        "${marketCtx.platformName}: ${SolTagEngine.formatFiat(price, profile.code)} converted via CoinGecko!"
-                    } else {
-                        "${marketCtx.platformName} (${profile.code}) detected — no price text in shared link, enter price or pick screenshot."
-                    },
-                )
-            }
-            return
-        }
-        // 4) Plain text price fallback
+        // 3) Plain text price fallback
         val tag = SolTagEngine.extractPriceTagFromOcrText(text, _uiState.value.activeFiat)
         if (tag != null) {
             onOcrPriceDetected(tag)
@@ -937,6 +938,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Handles ANY Solana Pay URI (`solana:<recipient>?amount=...&spl-token=...&label=...`):
+     * - Preserves exact scanned recipient (never overwrites with self-wallet)
+     * - For SOL QRs: converts scanned SOL amount to activeFiat via live CoinGecko spot
+     * - For SPL Token QRs (USDC, JUP, NVDAx, or ANY of 51M+ Long-Tail mints):
+     *   fetches live CoinGecko Pro price + security audit, auto-selects that SPL token in Pay / QR,
+     *   AND sets the exact scanned fiat equivalent so Pay / QR + Jupiter Quote + Execution Guard load automatically!
+     */
     fun handleSolanaDeepLink(uri: String) {
         val req = SolTagEngine.parseSolanaPayUri(uri) ?: return
         _uiState.update {
@@ -949,11 +958,68 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 message = "Ready to pay ${req.label ?: SolTagEngine.shortAddress(req.recipient)}",
             )
         }
-        val solPrice = _uiState.value.market?.quote("SOL")?.priceIn(_uiState.value.activeFiat) ?: 0.0
-        if (req.amount != null && req.amount > 0 && solPrice > 0 && req.splToken == null) {
-            _uiState.update { it.copy(activeFiatAmount = req.amount * solPrice) }
+        val activeFiat = _uiState.value.activeFiat
+        val solPrice = _uiState.value.market?.quote("SOL")?.priceIn(activeFiat) ?: 0.0
+        val splMint = req.splToken
+        if (splMint == null) {
+            if (req.amount != null && req.amount > 0.0 && solPrice > 0.0) {
+                _uiState.update { it.copy(activeFiatAmount = req.amount * solPrice, activeLongTailToken = null) }
+            }
+        } else {
+            // Auto-resolve SPL token via CoinGecko Onchain Pro + RPC mint authorities and populate exact amount!
+            viewModelScope.launch {
+                val audit = try {
+                    repository.getTokenAudit(splMint, rpcClient)
+                } catch (_: Exception) {
+                    CoinGeckoRepository.cachedAudit(splMint)
+                }
+                val score = SolTagEngine.scoreToken(
+                    liquidityUsd = audit.liquidityUsd,
+                    volume24h = audit.volume24h,
+                    priceChange24h = audit.priceChange24h,
+                    mint = splMint,
+                    mintAuthorityActive = audit.authorities?.mintAuthorityActive,
+                    freezeAuthorityActive = audit.authorities?.freezeAuthorityActive,
+                )
+                val decimals = audit.authorities?.decimals ?: JupiterQuoteClient.defaultDecimalsForMint(splMint)
+                val sym = audit.symbol.uppercase(Locale.US)
+                val fiatPerUsd = _uiState.value.market?.fiatPerUsd(_uiState.value.activeFiat)
+                    ?: RegionalCultureEngine.profileFor(_uiState.value.activeFiat).fallbackPerUsd
+                val tokenPriceUsd = if (audit.priceUsd > 0.0) audit.priceUsd
+                    else if (splMint == SolTagEngine.USDC_MINT) 1.0
+                    else 0.0
+                val scannedFiatAmount = if (req.amount != null && req.amount > 0.0 && tokenPriceUsd > 0.0) {
+                    req.amount * tokenPriceUsd * fiatPerUsd
+                } else {
+                    null
+                }
+                _uiState.update {
+                    it.copy(
+                        audit = audit,
+                        auditScore = score,
+                        activeFiatAmount = scannedFiatAmount ?: it.activeFiatAmount,
+                        activeLongTailToken = ActiveLongTailToken(
+                            mint = splMint,
+                            symbol = sym,
+                            name = audit.name,
+                            priceUsd = tokenPriceUsd,
+                            liquidityUsd = audit.liquidityUsd,
+                            safetyScore = score.score,
+                            verdict = score.verdict,
+                            decimals = decimals,
+                            isHoneypot = audit.isHoneypot,
+                            isToken2022 = audit.authorities?.isToken2022 ?: false,
+                            gtScore = audit.gtScore,
+                        ),
+                        message = if (req.amount != null && req.amount > 0.0) {
+                            "Solana Pay loaded: ${SolTagEngine.formatCrypto(req.amount, sym)} $sym → ${req.label ?: SolTagEngine.shortAddress(req.recipient)}"
+                        } else {
+                            "Solana Pay ($sym) loaded → ${req.label ?: SolTagEngine.shortAddress(req.recipient)}"
+                        },
+                    )
+                }
+            }
         }
-        req.splToken?.let { auditMint(it, switchToXRayTab = false) }
         lockCoinGeckoRate60s()
     }
 
@@ -961,7 +1027,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(scannedPayRecipient = null, scannedPayLabel = null) }
     }
 
-    /** Bridges ANY of CoinGecko's 51M+ audited Long-Tail Solana tokens directly into Pay / QR. */
+    /** Bridges ANY of CoinGecko's 51M+ audited Long-Tail Solana tokens directly into Pay / QR (preserving X-Ray audit state!). */
     fun useAuditedTokenInPayQr(audit: TokenAuditResult, score: SolTagEngine.SafetyScore) {
         if (audit.priceUsd <= 0.0) return
         _uiState.update {
@@ -975,12 +1041,70 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     safetyScore = score.score,
                     verdict = score.verdict,
                     decimals = audit.authorities?.decimals ?: JupiterQuoteClient.defaultDecimalsForMint(audit.mint),
+                    isHoneypot = audit.isHoneypot,
+                    isToken2022 = audit.authorities?.isToken2022 ?: false,
+                    gtScore = audit.gtScore,
                 ),
-                audit = null,
-                auditScore = null,
                 activeTab = 1,
                 message = "${audit.symbol} loaded in Pay / QR via CoinGecko Onchain (Liq ${SolTagEngine.formatUsd(audit.liquidityUsd)}).",
             )
+        }
+        lockCoinGeckoRate60s()
+    }
+
+    /** Bridges any live SPL token from the user's Wallet holdings straight into Pay / QR + runs live CoinGecko Pro audit. */
+    fun useHoldingInPayQr(holding: ValuedSplHolding) {
+        val priceUsd = if (holding.priceUsd > 0.0) holding.priceUsd
+            else if (holding.mint == SolTagEngine.USDC_MINT) 1.0
+            else 0.0
+        _uiState.update {
+            it.copy(
+                activeLongTailToken = ActiveLongTailToken(
+                    mint = holding.mint,
+                    symbol = holding.symbol.uppercase(Locale.US),
+                    name = holding.name,
+                    priceUsd = priceUsd,
+                    liquidityUsd = holding.liquidityUsd,
+                    safetyScore = if (holding.isThinLiquidity) 45 else 80,
+                    verdict = if (holding.isThinLiquidity) SolTagEngine.SafetyVerdict.CAUTION else SolTagEngine.SafetyVerdict.SAFE,
+                    decimals = holding.decimals,
+                    isHoneypot = null,
+                    isToken2022 = holding.isToken2022,
+                    gtScore = null,
+                ),
+                activeTab = 1,
+                message = "${holding.symbol} selected from Wallet — auditing live security via CoinGecko Pro…",
+            )
+        }
+        // Enrich with full CoinGecko Onchain Pro security (honeypot / GT score / mint authorities)
+        viewModelScope.launch {
+            val audit = try { repository.getTokenAudit(holding.mint, rpcClient) } catch (_: Exception) { null } ?: return@launch
+            val score = SolTagEngine.scoreToken(
+                liquidityUsd = audit.liquidityUsd,
+                volume24h = audit.volume24h,
+                priceChange24h = audit.priceChange24h,
+                mint = holding.mint,
+                mintAuthorityActive = audit.authorities?.mintAuthorityActive,
+                freezeAuthorityActive = audit.authorities?.freezeAuthorityActive,
+            )
+            _uiState.update { st ->
+                val cur = st.activeLongTailToken
+                if (cur != null && cur.mint == holding.mint) {
+                    st.copy(
+                        audit = audit,
+                        auditScore = score,
+                        activeLongTailToken = cur.copy(
+                            priceUsd = if (audit.priceUsd > 0.0) audit.priceUsd else cur.priceUsd,
+                            liquidityUsd = audit.liquidityUsd,
+                            safetyScore = score.score,
+                            verdict = score.verdict,
+                            isHoneypot = audit.isHoneypot,
+                            isToken2022 = audit.authorities?.isToken2022 ?: cur.isToken2022,
+                            gtScore = audit.gtScore,
+                        ),
+                    )
+                } else st
+            }
         }
         lockCoinGeckoRate60s()
     }
@@ -1168,6 +1292,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val perks = rpcClient.getSeekerPerks(addr, SolanaRpcClient.MAINNET_URL)
         _uiState.update { it.copy(perks = perks, perksLoading = false) }
         if (perks.liveRefreshUnlocked) startLiveRefresh() else stopLiveRefresh()
+    }
+
+    /**
+     * Scans REAL SPL & Token-2022 holdings via Solana RPC (`getTokenAccountsByOwner` on Mainnet + Devnet)
+     * and values them in ONE batch request via CoinGecko Onchain Pro `/networks/solana/tokens/multi/{mints}`!
+     */
+    fun refreshWalletSplPortfolio(overrideAddress: String? = null) = viewModelScope.launch {
+        val target = overrideAddress?.trim()?.takeIf { SolTagEngine.isValidBase58Address(it) }
+            ?: _uiState.value.watchedPortfolioAddress
+            ?: _uiState.value.address
+            ?: return@launch
+        _uiState.update { it.copy(splHoldingsLoading = true) }
+        val mainnetHoldings = rpcClient.getWalletSplHoldings(target, SolanaRpcClient.MAINNET_URL, "mainnet")
+        val devnetHoldings = if (overrideAddress == null && _uiState.value.watchedPortfolioAddress == null) {
+            rpcClient.getWalletSplHoldings(target, SolanaRpcClient.DEVNET_URL, "devnet")
+        } else {
+            emptyList()
+        }
+        val merged = (mainnetHoldings + devnetHoldings).distinctBy { "${it.mint}:${it.cluster}" }
+        val valued = repository.valueWalletSplHoldings(merged)
+        _uiState.update { it.copy(splHoldings = valued, splHoldingsLoading = false) }
+    }
+
+    fun inspectMainnetPortfolioAddress(address: String?) {
+        val clean = address?.trim()?.takeIf { SolTagEngine.isValidBase58Address(it) }
+        _uiState.update { it.copy(watchedPortfolioAddress = clean) }
+        if (clean != null) {
+            refreshWalletSplPortfolio(clean)
+        } else if (_uiState.value.address != null) {
+            refreshWalletSplPortfolio(_uiState.value.address)
+        } else {
+            _uiState.update { it.copy(splHoldings = emptyList(), splHoldingsLoading = false) }
+        }
     }
 
     private fun startLiveRefresh() {

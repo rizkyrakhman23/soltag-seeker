@@ -92,7 +92,6 @@ import com.soltag_seeker.domain.UiStrings
 import com.soltag_seeker.hardware.DeviceHardwareManager
 import com.soltag_seeker.ui.components.CoinGeckoAttributionPill
 import com.soltag_seeker.ui.components.CurrencyPickerBottomSheet
-import com.soltag_seeker.ui.components.FloatingPinSecurityBanner
 import com.soltag_seeker.ui.components.FloatingStatusToast
 import com.soltag_seeker.ui.components.LuxuryPillChip
 import com.soltag_seeker.ui.components.LuxurySegmentedControl
@@ -154,9 +153,8 @@ class MainActivity : ComponentActivity() {
                 var pendingCrucialLabel by remember { mutableStateOf<String?>(null) }
                 var pendingCrucialAction by remember { mutableStateOf<(() -> Unit)?>(null) }
                 var preTxNudgeOpen by remember { mutableStateOf(false) }
-                var preTxNudgeDismissedThisSession by remember { mutableStateOf(false) }
-                var show3MinReminderBanner by remember { mutableStateOf(false) }
-                var reminderSnoozedThisSession by remember { mutableStateOf(false) }
+                // Non-intrusive default: never interrupt judges/users when PIN is OFF; Step-Up PIN triggers strictly when enabled in Settings.
+                var preTxNudgeDismissedThisSession by remember { mutableStateOf(true) }
                 var currencySheetOpen by remember { mutableStateOf(false) }
                 var advancedApiOpen by remember { mutableStateOf(false) }
                 var proxyUrl by remember { mutableStateOf(viewModel.customBaseUrl() ?: "") }
@@ -182,22 +180,6 @@ class MainActivity : ComponentActivity() {
                         }
                         PinSecurityEngine.CrucialActionDecision.ALLOW_DIRECT -> {
                             action()
-                        }
-                    }
-                }
-
-                // Non-blocking 3-Minute In-App Security Reminder while PIN is OFF
-                LaunchedEffect(state.pinEnabled, reminderSnoozedThisSession) {
-                    if (state.pinEnabled || reminderSnoozedThisSession) {
-                        show3MinReminderBanner = false
-                        return@LaunchedEffect
-                    }
-                    while (!state.pinEnabled && !reminderSnoozedThisSession) {
-                        delay(PinSecurityEngine.IN_APP_REMINDER_INTERVAL_MS)
-                        if (!state.pinEnabled && !reminderSnoozedThisSession && pinFlowMode == null && !preTxNudgeOpen) {
-                            show3MinReminderBanner = true
-                            delay(12_000) // Auto-hide politely after 12s if user is busy scanning
-                            show3MinReminderBanner = false
                         }
                     }
                 }
@@ -327,6 +309,22 @@ class MainActivity : ComponentActivity() {
                                                 )
                                             }
                                         },
+                                        onExecuteSplToken = { recipient, mint, symbol, uiAmt, decimals, isToken2022, fiatLabel ->
+                                            runCrucialAction(
+                                                "SPL Transfer ${SolTagEngine.formatCrypto(uiAmt, symbol)} $symbol ($fiatLabel)",
+                                            ) {
+                                                viewModel.executeSplTokenTransfer(
+                                                    host = this@MainActivity,
+                                                    recipient = recipient,
+                                                    mint = mint,
+                                                    symbol = symbol,
+                                                    uiAmount = uiAmt,
+                                                    decimals = decimals,
+                                                    isToken2022 = isToken2022,
+                                                    fiatLabel = fiatLabel,
+                                                )
+                                            }
+                                        },
                                         onFundTipPass = {
                                             runCrucialAction("Fund Digital Cash Tip Pass") {
                                                 viewModel.fundTipPassOnlyOnChain(this@MainActivity)
@@ -427,25 +425,6 @@ class MainActivity : ComponentActivity() {
                                 .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
                         )
 
-                        // Non-blocking 3-Minute In-App PIN Security Reminder Banner
-                        FloatingPinSecurityBanner(
-                            visible = show3MinReminderBanner && !state.pinEnabled,
-                            onSetPin = {
-                                hardware.vibrateTick()
-                                show3MinReminderBanner = false
-                                pinFlowMode = PinFlowMode.SETUP_CREATE
-                            },
-                            onSnooze = {
-                                hardware.vibrateTick()
-                                show3MinReminderBanner = false
-                                reminderSnoozedThisSession = true
-                            },
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .statusBarsPadding()
-                                .padding(horizontal = 14.dp, vertical = 56.dp),
-                        )
-
                         // Optional 6-Digit PIN Lock & Step-Up Authorization Overlay (Default OFF on fresh install)
                         val activePinMode = when {
                             state.pinEnabled && state.isAppLocked -> PinFlowMode.UNLOCK
@@ -466,7 +445,6 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onPinConfigured = { newPin ->
                                     viewModel.enablePin(newPin)
-                                    show3MinReminderBanner = false
                                     val actionToRun = pendingCrucialAction
                                     pinFlowMode = null
                                     pendingCrucialAction = null
@@ -498,7 +476,6 @@ class MainActivity : ComponentActivity() {
                             onEnablePinThenContinue = {
                                 hardware.vibrateTick()
                                 preTxNudgeOpen = false
-                                show3MinReminderBanner = false
                                 pinFlowMode = PinFlowMode.SETUP_CREATE
                             },
                             onContinueWithoutPin = {

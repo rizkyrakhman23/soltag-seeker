@@ -22,7 +22,7 @@ class SolTagEngineTest {
     // ------------------------------------------------------------------
     @Test
     fun ocr_extractsIndonesianRupiahAndMarksNetReceipts() {
-        val t1 = SolTagEngine.extractPriceTagFromOcrText("KOPI KENANGAN\nTOTAL Rp 45.000\nTERIMA KASIH", "IDR")
+        val t1 = SolTagEngine.extractPriceTagFromOcrText("SAMPLE CAFE\nTOTAL Rp 45.000\nTERIMA KASIH", "IDR")
         assertNotNull(t1)
         assertEquals("IDR", t1!!.currency)
         assertEquals(45_000.0, t1.amount, 0.01)
@@ -33,7 +33,7 @@ class SolTagEngineTest {
         assertEquals("IDR", t2!!.currency)
         assertEquals(55_000.0, t2.amount, 0.01)
 
-        val t3 = SolTagEngine.extractPriceTagFromOcrText("INDOMARET\nAIR MINERAL 4,500\nTOTAL 27,500\nTUNAI 50,000", "IDR")
+        val t3 = SolTagEngine.extractPriceTagFromOcrText("LOCAL MART\nAIR MINERAL 4,500\nTOTAL 27,500\nTUNAI 50,000", "IDR")
         assertNotNull(t3)
         assertEquals("IDR", t3!!.currency)
         assertEquals(27_500.0, t3.amount, 0.01)
@@ -93,7 +93,7 @@ class SolTagEngineTest {
         assertEquals(20_000.0, customTouristTip.tipAmount, 0.01)
         assertEquals(120_000.0, customTouristTip.grandTotal, 0.01)
         assertEquals(60_000.0, customTouristTip.perPersonTotal, 0.01)
-        assertEquals(4_200.0, customTouristTip.estimatedFxSavingsFiat, 0.01) // 3.5% vs card/PayPal
+        assertEquals(4_200.0, customTouristTip.estimatedFxSavingsFiat, 0.01) // 3.5% vs foreign card FX
 
         // Japan tourist Tax-Free -10% reduces total
         val jpTaxFree = RegionalCultureEngine.computeBillBreakdown(
@@ -119,98 +119,89 @@ class SolTagEngineTest {
     }
 
     // ------------------------------------------------------------------
-    // 4) All 11 Global Payment QR Rails (EMVCo 9 + India UPI + Europe SEPA + Solana Pay)
+    // 4) Live Mainnet-Verified Solana ATA PDA Derivation & SPL TransferChecked Wire Builder
     // ------------------------------------------------------------------
     @Test
-    fun globalQr_parsesQrisPixPayNowPromptPayUpiSepaAndSolanaPay() {
-        fun tlv(tag: String, value: String): String =
-            tag + "%02d".format(java.util.Locale.US, value.length) + value
-
-        // 1. Indonesia QRIS
-        val qrisRaw = tlv("00", "01") + tlv("01", "12") + tlv("26", tlv("00", "ID.CO.QRIS")) +
-            tlv("53", "360") + tlv("54", "45000") + tlv("58", "ID") +
-            tlv("59", "KOPI KENANGAN") + tlv("60", "JAKARTA") + tlv("63", "ABCD")
-        val qris = GlobalCommerceAndSolanaEngine.parseGlobalPaymentQr(qrisRaw)
-        assertNotNull(qris)
-        assertEquals("QRIS (Indonesia)", qris!!.railName)
-        assertEquals("IDR", qris.currency)
-        assertEquals(45_000.0, qris.amount!!, 0.01)
-
-        // 2. Brazil Pix (EMVCo with br.gov.bcb.pix)
-        val pixRaw = tlv("00", "01") + tlv("26", tlv("00", "br.gov.bcb.pix")) +
-            tlv("53", "986") + tlv("54", "85.50") + tlv("58", "BR") +
-            tlv("59", "CAFE BRASIL") + tlv("60", "SAO PAULO") + tlv("63", "1234")
-        val pix = GlobalCommerceAndSolanaEngine.parseGlobalPaymentQr(pixRaw)
-        assertNotNull(pix)
-        assertEquals("Pix (Brazil)", pix!!.railName)
-        assertEquals("BRL", pix.currency)
-        assertEquals(85.50, pix.amount!!, 0.01)
-
-        // 3. Singapore PayNow / SGQR
-        val sgqrRaw = tlv("00", "01") + tlv("26", tlv("00", "SG.PAYNOW")) +
-            tlv("53", "702") + tlv("54", "24.00") + tlv("58", "SG") +
-            tlv("59", "HAWKER STALL") + tlv("60", "SINGAPORE") + tlv("63", "9999")
-        val sgqr = GlobalCommerceAndSolanaEngine.parseGlobalPaymentQr(sgqrRaw)
-        assertNotNull(sgqr)
-        assertEquals("SGQR / PayNow", sgqr!!.railName)
-        assertEquals("SGD", sgqr.currency)
-
-        // 4. Thailand PromptPay
-        val thRaw = tlv("00", "01") + tlv("29", tlv("00", "A000000677010111")) +
-            tlv("53", "764") + tlv("54", "380") + tlv("58", "TH") +
-            tlv("59", "BANGKOK QA") + tlv("60", "BANGKOK") + tlv("63", "9999")
-        val th = GlobalCommerceAndSolanaEngine.parseGlobalPaymentQr(thRaw)
-        assertNotNull(th)
-        assertEquals("PromptPay (Thailand)", th!!.railName)
-        assertEquals("THB", th.currency)
-
-        // 5. India UPI
-        val upi = GlobalCommerceAndSolanaEngine.parseGlobalPaymentQr(
-            "upi://pay?pa=chaipoint@okaxis&pn=Chai%20Point&am=250.00&cu=INR",
+    fun splTransfer_derivesExactMainnetAtaAndSerializesCreateIdempotentPlusTransferChecked() {
+        // Verified against live Solana Mainnet RPC getAccountInfo (USDC ATA of SystemProgram 1111...1111)
+        val derivedAta = GlobalCommerceAndSolanaEngine.deriveAssociatedTokenAddress(
+            ownerBase58 = GlobalCommerceAndSolanaEngine.SYSTEM_PROGRAM_ID,
+            mintBase58 = SolTagEngine.USDC_MINT,
         )
-        assertNotNull(upi)
-        assertEquals("UPI (India)", upi!!.railName)
-        assertEquals("Chai Point", upi.merchantName)
-        assertEquals("INR", upi.currency)
-        assertEquals(250.0, upi.amount!!, 0.01)
+        assertEquals("HJt8Tjdsc9ms9i4WCZEzhzr4oyf3ANcdzXrNdLPFqm3M", derivedAta)
 
-        // 6. Europe SEPA EPC069-12
-        val sepa = GlobalCommerceAndSolanaEngine.parseGlobalPaymentQr(
-            "BCD\n002\n1\nSCT\nDEUTDEFF\nBerlin Bakery GmbH\nDE89370400440532013000\nEUR18.90\n\nInvoice 42",
+        val rawUnits = GlobalCommerceAndSolanaEngine.uiAmountToRawUnits(12.5, 6)
+        assertEquals(12_500_000L, rawUnits)
+
+        val txBytes = GlobalCommerceAndSolanaEngine.buildSplTokenTransferTransaction(
+            payerBase58 = SolTagEngine.WRAPPED_SOL_MINT,
+            recipientBase58 = SolTagEngine.JUP_MINT,
+            mintBase58 = SolTagEngine.USDC_MINT,
+            rawAmount = rawUnits,
+            decimals = 6,
+            recentBlockhashBase58 = SolTagEngine.BONK_MINT,
+            createDestAtaIdempotent = true,
         )
-        assertNotNull(sepa)
-        assertEquals("SEPA QR (Europe)", sepa!!.railName)
-        assertEquals("Berlin Bakery GmbH", sepa.merchantName)
-        assertEquals("EUR", sepa.currency)
-        assertEquals(18.90, sepa.amount!!, 0.01)
+        assertEquals(1, txBytes[0].toInt()) // 1 signature
+        assertEquals(1, txBytes[65].toInt()) // numRequiredSignatures
+        assertEquals(0, txBytes[66].toInt()) // numReadonlySigned
+        assertEquals(5, txBytes[67].toInt()) // readonly: [recipient, mint, SystemProgram, TokenProgram, AtaProgram]
+        assertEquals(8, txBytes[68].toInt()) // 8 unique keys: payer + 2 ATAs + 5 readonly
+        // Instruction count at offset 69 + 8*32 (256) + 32 (blockhash) = 357 -> 2 instructions
+        assertEquals(2, txBytes[357].toInt())
+
+        // Self-transfer deduplication: payer == recipient -> sourceAta == destAta -> 6 unique keys!
+        val selfTx = GlobalCommerceAndSolanaEngine.buildSplTokenTransferTransaction(
+            payerBase58 = SolTagEngine.WRAPPED_SOL_MINT,
+            recipientBase58 = SolTagEngine.WRAPPED_SOL_MINT,
+            mintBase58 = SolTagEngine.USDC_MINT,
+            rawAmount = rawUnits,
+            decimals = 6,
+            recentBlockhashBase58 = SolTagEngine.BONK_MINT,
+            createDestAtaIdempotent = true,
+        )
+        assertEquals(4, selfTx[67].toInt()) // readonly: [mint, SystemProgram, TokenProgram, AtaProgram]
+        assertEquals(6, selfTx[68].toInt()) // payer + 1 deduplicated ATA + 4 readonly
     }
 
     // ------------------------------------------------------------------
-    // 5) 12+ Online Marketplaces + Honest Zero-Fake-Price Detection + Bitrefill Rail
+    // 5) Active Long-Tail Execution Guard (CoinGecko Pro Security + Jupiter Impact)
     // ------------------------------------------------------------------
     @Test
-    fun marketplace_detectsGlobalAndLocalStoresWithoutFabricatingPrices() {
-        val shopeeWithPrice = GlobalCommerceAndSolanaEngine.detectMarketplaceFromText(
-            "Check out Mechanical Keyboard Rp 499.000 https://shopee.co.id/product/123",
+    fun executionGuard_flagsHoneypotAndHighDexImpactBeforeSigning() {
+        val clear = GlobalCommerceAndSolanaEngine.evaluateExecutionGuard(
+            tokenSymbol = "JUP",
+            isHoneypot = false,
+            safetyScore = 92,
+            liquidityUsd = 3_100_000.0,
+            jupiterPriceImpactPct = 0.08,
+            jupiterSpreadPct = 0.15,
         )
-        assertNotNull(shopeeWithPrice)
-        assertEquals("Shopee", shopeeWithPrice!!.platformName)
-        assertEquals("IDR", shopeeWithPrice.inferredCurrency)
-        assertEquals(499_000.0, shopeeWithPrice.detectedPrice!!, 0.01)
-        assertTrue(shopeeWithPrice.voucherRailUrl!!.contains("bitrefill.com/id"))
+        assertEquals(GlobalCommerceAndSolanaEngine.ExecutionGuardLevel.SAFE, clear.level)
+        assertFalse(clear.requiresExplicitAck)
 
-        val amazonNoPrice = GlobalCommerceAndSolanaEngine.detectMarketplaceFromText(
-            "https://www.amazon.co.jp/dp/B09V3KXJPB",
+        val caution = GlobalCommerceAndSolanaEngine.evaluateExecutionGuard(
+            tokenSymbol = "MID",
+            isHoneypot = false,
+            safetyScore = 58,
+            liquidityUsd = 40_000.0,
+            jupiterPriceImpactPct = 1.9,
+            jupiterSpreadPct = 2.8,
         )
-        assertNotNull(amazonNoPrice)
-        assertEquals("Amazon", amazonNoPrice!!.platformName)
-        assertEquals("JPY", amazonNoPrice.inferredCurrency)
-        assertNull(amazonNoPrice.detectedPrice) // Honest: never fabricates a price!
-        assertTrue(amazonNoPrice.voucherRailUrl!!.contains("bitrefill.com/jp"))
+        assertEquals(GlobalCommerceAndSolanaEngine.ExecutionGuardLevel.CAUTION, caution.level)
+        assertFalse(caution.requiresExplicitAck)
 
-        val apple = GlobalCommerceAndSolanaEngine.detectMarketplaceFromText("Apple App Store $9.99")
-        assertEquals("Apple App Store", apple!!.platformName)
-        assertTrue(apple.voucherRailUrl!!.contains("q=apple"))
+        val honeypot = GlobalCommerceAndSolanaEngine.evaluateExecutionGuard(
+            tokenSymbol = "RUG",
+            isHoneypot = true,
+            safetyScore = 15,
+            liquidityUsd = 4_200.0,
+            jupiterPriceImpactPct = 4.6,
+            jupiterSpreadPct = -8.5,
+        )
+        assertEquals(GlobalCommerceAndSolanaEngine.ExecutionGuardLevel.HIGH_RISK, honeypot.level)
+        assertTrue(honeypot.requiresExplicitAck)
+        assertTrue(honeypot.reasons.any { it.contains("HONEYPOT") })
     }
 
     // ------------------------------------------------------------------
@@ -552,6 +543,95 @@ class SolTagEngineTest {
         assertNotNull(thinQuote)
         assertTrue(thinQuote!!.isThinLiquidityWarning)
         assertTrue(thinQuote.priceImpactPct >= 4.0)
+    }
+
+    // ------------------------------------------------------------------
+    // 17) CoinGecko Onchain Batch Multi-Token Portfolio Parser (/tokens/multi/{mints})
+    // ------------------------------------------------------------------
+    @Test
+    fun walletSplPortfolio_parsesBatchCoinGeckoTokensMultiResponse() {
+        val json = """
+            {
+              "data": [
+                {
+                  "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+                  "attributes": {
+                    "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+                    "symbol": "USDC",
+                    "name": "USD Coin",
+                    "price_usd": "0.9998",
+                    "total_reserve_in_usd": "295952407.82"
+                  }
+                },
+                {
+                  "id": "solana_JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+                  "attributes": {
+                    "address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+                    "symbol": "jup",
+                    "name": "Jupiter",
+                    "price_usd": "0.2067",
+                    "total_reserve_in_usd": "3139314.56"
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+        val map = com.soltag_seeker.data.CoinGeckoRepository.parseBatchTokensMultiJson(json)
+        assertEquals(2, map.size)
+        assertEquals("USDC", map[SolTagEngine.USDC_MINT]!!.symbol)
+        assertEquals(0.9998, map[SolTagEngine.USDC_MINT]!!.priceUsd, 0.0001)
+        assertEquals("JUP", map[SolTagEngine.JUP_MINT]!!.symbol)
+        assertEquals(3_139_314.56, map[SolTagEngine.JUP_MINT]!!.liquidityUsd, 1.0)
+    }
+
+    // ------------------------------------------------------------------
+    // 18) CoinGecko Live FX Drift & Fiat-Pegged vs Fixed-SOL Loan Settlement
+    // ------------------------------------------------------------------
+    @Test
+    fun socialLoanOracle_tracksFxDriftAndComputesFiatPegVsFixedSolRepayment() {
+        val fiatPegLoan = SocialLoanEngine.createAgreement(
+            role = SocialLoanEngine.LoanRole.BORROWER,
+            counterpartyName = "Alex",
+            lenderWallet = SolTagEngine.JUP_MINT,
+            borrowerWallet = SolTagEngine.USDC_MINT,
+            currency = "USD",
+            principalFiat = 100.0,
+            interestPercent = 0.0,
+            scheduleType = SocialLoanEngine.ScheduleType.MONTHLY,
+            installmentCount = 2,
+            entrySolPriceFiat = 100.0,
+            fiatPeggedOracle = true,
+        )
+        // SOL rallies +25% ($100 -> $125): Fiat-Pegged installment ($50) needs 0.40 SOL now!
+        val pegSnap = SocialLoanEngine.computeOracleSettlement(fiatPegLoan, liveSolPriceFiat = 125.0)
+        assertEquals(25.0, pegSnap.fxDriftPercent!!, 0.01)
+        assertEquals(0.40, pegSnap.nextDueSol, 0.0001)
+        assertEquals(0.80, pegSnap.remainingSol, 0.0001)
+
+        // Fixed Entry SOL mode stays locked at $100 entry rate: $50 = 0.50 SOL!
+        val fixedLoan = fiatPegLoan.copy(fiatPeggedOracle = false)
+        val fixedSnap = SocialLoanEngine.computeOracleSettlement(fixedLoan, liveSolPriceFiat = 125.0)
+        assertEquals(25.0, fixedSnap.fxDriftPercent!!, 0.01)
+        assertEquals(0.50, fixedSnap.nextDueSol, 0.0001)
+    }
+
+    // ------------------------------------------------------------------
+    // 19) Open-Amount Solana Pay Receive QR Round-Trip (Zero Regression)
+    // ------------------------------------------------------------------
+    @Test
+    fun solanaPay_parsesOpenAmountReceiveQrWithoutAmountParameter() {
+        val openUri = SolTagEngine.buildSolanaPayUri(
+            recipient = SolTagEngine.JUP_MINT,
+            amount = null,
+            splToken = null,
+            label = "SolTag Receive",
+            message = "Open amount via SolTag",
+        )
+        val parsed = SolTagEngine.parseSolanaPayUri(openUri)
+        assertNotNull(parsed)
+        assertEquals(SolTagEngine.JUP_MINT, parsed!!.recipient)
+        assertNull(parsed.amount)
+        assertEquals("SolTag Receive", parsed.label)
     }
 
     private fun hexToBytes(hex: String): ByteArray =

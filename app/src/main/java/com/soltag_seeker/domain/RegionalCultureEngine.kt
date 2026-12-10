@@ -13,7 +13,7 @@ import kotlin.math.ceil
  *    Optional menu-tax / ++ / Tax-Free adjustments are OFF by default and only shown where relevant.
  * 2) Flexible Tipping: Local culture supplies the default & quick chips, NEVER locks the user —
  *    0% and Custom (% or flat fiat amount) are ALWAYS available in every country.
- * 3) Zero-Markup CoinGecko Mid-Market Rate + transparent ~3.5% FX savings vs card/PayPal spread.
+ * 3) Zero-Markup CoinGecko Mid-Market Rate + transparent ~3.5% FX savings vs foreign card spread.
  */
 object RegionalCultureEngine {
 
@@ -144,7 +144,7 @@ object RegionalCultureEngine {
                 MenuAdjustmentPreset("Menu +10% PB1", 10.0),
                 MenuAdjustmentPreset("Menu ++ (15.5%)", 15.5),
             ),
-            etiquetteNote = "Indonesia (QRIS): 0% tip at local spots (5–10% optional at tourist venues). Receipts are net.",
+            etiquetteNote = "Indonesia: 0% tip at local spots (5–10% optional at tourist venues). Receipts are net.",
             defaultSampleAmount = 50_000.0, fallbackPerUsd = 16_250.0,
         ),
         CurrencyProfile(
@@ -156,7 +156,7 @@ object RegionalCultureEngine {
                 MenuAdjustmentPreset("Tax-Free -10%", -10.0),
                 MenuAdjustmentPreset("Pre-Tax +10%", 10.0),
             ),
-            etiquetteNote = "Japan (JPQR / Suica): Tipping is NOT customary (0%). Use Tax-Free -10% for tourist shopping.",
+            etiquetteNote = "Japan: Tipping is NOT customary (0%). Use Tax-Free -10% for tourist shopping.",
             defaultSampleAmount = 1_800.0, fallbackPerUsd = 154.0,
         ),
         CurrencyProfile(
@@ -174,7 +174,7 @@ object RegionalCultureEngine {
             iso4217Numeric = "702", defaultTipPercent = 0.0, quickTipPercents = listOf(0.0, 5.0),
             supportsRoundUp = false,
             menuAdjustments = listOf(MenuAdjustmentPreset("Menu ++ (19.9%)", 19.9)),
-            etiquetteNote = "Singapore (PayNow/SGQR): 0% tip needed. Menu ++ means +10% service & +9% GST.",
+            etiquetteNote = "Singapore: 0% tip needed. Menu ++ means +10% service & +9% GST.",
             defaultSampleAmount = 24.0, fallbackPerUsd = 1.34,
         ),
         CurrencyProfile(
@@ -183,7 +183,7 @@ object RegionalCultureEngine {
             iso4217Numeric = "344", defaultTipPercent = 0.0, quickTipPercents = listOf(0.0, 5.0, 10.0),
             supportsRoundUp = false,
             menuAdjustments = listOf(MenuAdjustmentPreset("Menu +10% Svc", 10.0)),
-            etiquetteNote = "Hong Kong (FPS / Octopus): 0% VAT. Restaurants add 10% service; AA quick split is standard.",
+            etiquetteNote = "Hong Kong: 0% VAT. Restaurants add 10% service; AA quick split is standard.",
             defaultSampleAmount = 120.0, fallbackPerUsd = 7.78,
         ),
         CurrencyProfile(
@@ -204,7 +204,7 @@ object RegionalCultureEngine {
                 MenuAdjustmentPreset("Menu +5% GST", 5.0),
                 MenuAdjustmentPreset("AC/Hotel +18% GST", 18.0),
             ),
-            etiquetteNote = "India (UPI): Receipts include GST. Tip 5–10% only if no service charge is on the bill.",
+            etiquetteNote = "India: Receipts include GST. Tip 5–10% only if no service charge is on the bill.",
             defaultSampleAmount = 650.0, fallbackPerUsd = 84.8,
         ),
         CurrencyProfile(
@@ -213,7 +213,7 @@ object RegionalCultureEngine {
             iso4217Numeric = "764", defaultTipPercent = 0.0, quickTipPercents = listOf(0.0, 5.0, 10.0),
             supportsRoundUp = true,
             menuAdjustments = listOf(MenuAdjustmentPreset("Menu ++ (17.7%)", 17.7)),
-            etiquetteNote = "Thailand (PromptPay): 0% tip at street spots. Menu ++ adds 10% service + 7% VAT.",
+            etiquetteNote = "Thailand: 0% tip at street spots. Menu ++ adds 10% service + 7% VAT.",
             defaultSampleAmount = 380.0, fallbackPerUsd = 34.4,
         ),
         CurrencyProfile(
@@ -222,7 +222,7 @@ object RegionalCultureEngine {
             iso4217Numeric = "458", defaultTipPercent = 0.0, quickTipPercents = listOf(0.0, 5.0, 10.0),
             supportsRoundUp = false,
             menuAdjustments = listOf(MenuAdjustmentPreset("Menu +10% Svc +6% SST", 16.0)),
-            etiquetteNote = "Malaysia (DuitNow): Tipping not required; restaurants add service & SST on final bill.",
+            etiquetteNote = "Malaysia: Tipping not required; restaurants add service & SST on final bill.",
             defaultSampleAmount = 48.0, fallbackPerUsd = 4.45,
         ),
         CurrencyProfile(
@@ -231,7 +231,7 @@ object RegionalCultureEngine {
             iso4217Numeric = "608", defaultTipPercent = 0.0, quickTipPercents = listOf(0.0, 5.0, 10.0),
             supportsRoundUp = false,
             menuAdjustments = listOf(MenuAdjustmentPreset("Menu +10% Svc", 10.0)),
-            etiquetteNote = "Philippines (QR Ph): 12% VAT included. Tip 10% if no service charge is on the bill.",
+            etiquetteNote = "Philippines: 12% VAT included. Tip 10% if no service charge is on the bill.",
             defaultSampleAmount = 550.0, fallbackPerUsd = 58.6,
         ),
         CurrencyProfile(
@@ -240,7 +240,7 @@ object RegionalCultureEngine {
             iso4217Numeric = "704", defaultTipPercent = 0.0, quickTipPercents = listOf(0.0, 5.0, 10.0),
             supportsRoundUp = false,
             menuAdjustments = emptyList(),
-            etiquetteNote = "Vietnam (VietQR): 0% tip at local eateries; 5–10% optional at upscale venues.",
+            etiquetteNote = "Vietnam: 0% tip at local eateries; 5–10% optional at upscale venues.",
             defaultSampleAmount = 180_000.0, fallbackPerUsd = 25_400.0,
         ),
         CurrencyProfile(
@@ -260,7 +260,7 @@ object RegionalCultureEngine {
             iso4217Numeric = "986", defaultTipPercent = 0.0, quickTipPercents = listOf(0.0, 10.0),
             supportsRoundUp = false,
             menuAdjustments = emptyList(),
-            etiquetteNote = "Brazil (Pix): Tax included. 10% serviço is customary & optional — split via Rachar a Conta.",
+            etiquetteNote = "Brazil: Tax included. 10% serviço is customary & optional — split via Rachar a Conta.",
             defaultSampleAmount = 85.0, fallbackPerUsd = 6.05,
         ),
         CurrencyProfile(
@@ -378,7 +378,7 @@ object RegionalCultureEngine {
         val perPersonTotal: Double,
         val perPersonBillOnly: Double,
         val perPersonTipOnly: Double,
-        val estimatedFxSavingsFiat: Double, // ~3.5% vs PayPal / foreign credit card FX spread
+        val estimatedFxSavingsFiat: Double, // ~3.5% vs foreign credit card FX spread
     )
 
     fun computeBillBreakdown(
@@ -407,7 +407,7 @@ object RegionalCultureEngine {
         }
         val grand = billAfterTax + computedTip
         val ways = splitWays.coerceIn(1, 12).toDouble()
-        val fxSavings = grand * 0.035 // Conservative 3.5% traditional card/PayPal cross-border FX markup
+        val fxSavings = grand * 0.035 // Conservative 3.5% traditional foreign card cross-border FX markup
         return BillBreakdown(
             baseAmount = roundCurrency(safeBase, currencyCode),
             taxAdjustmentAmount = roundCurrency(taxAdj, currencyCode),

@@ -69,6 +69,8 @@ object SocialLoanEngine {
         val createdAtMs: Long,
         val fundingTxSignature: String?,
         val payments: List<LoanPaymentRecord>,
+        val entrySolPriceFiat: Double = 0.0,
+        val fiatPeggedOracle: Boolean = true,
     ) {
         val remainingFiat: Double
             get() = (totalRepayableFiat - paidFiat).coerceAtLeast(0.0)
@@ -111,6 +113,47 @@ object SocialLoanEngine {
         )
     }
 
+    data class OracleSettlementSnapshot(
+        val entrySolPriceFiat: Double?,
+        val liveSolPriceFiat: Double,
+        val fxDriftPercent: Double?,
+        val nextDueSol: Double,
+        val remainingSol: Double,
+        val isFiatPegged: Boolean,
+    )
+
+    /**
+     * Computes live CoinGecko Oracle repayment & FX drift since loan creation.
+     * - Fiat-Pegged mode (`fiatPeggedOracle = true`): SOL repayment dynamically adjusts to live CoinGecko spot rate so real-world purchasing power stays exact.
+     * - Fixed-SOL mode (`fiatPeggedOracle = false`): SOL repayment stays locked to the CoinGecko entry rate recorded at agreement signing.
+     */
+    fun computeOracleSettlement(
+        loan: LoanAgreement,
+        liveSolPriceFiat: Double,
+    ): OracleSettlementSnapshot {
+        val entry = loan.entrySolPriceFiat.takeIf { it > 0.0 }
+        val effectiveRate = when {
+            loan.fiatPeggedOracle && liveSolPriceFiat > 0.0 -> liveSolPriceFiat
+            !loan.fiatPeggedOracle && entry != null -> entry
+            liveSolPriceFiat > 0.0 -> liveSolPriceFiat
+            entry != null -> entry
+            else -> 0.0
+        }
+        val driftPct = if (entry != null && liveSolPriceFiat > 0.0) {
+            ((liveSolPriceFiat - entry) / entry) * 100.0
+        } else {
+            null
+        }
+        return OracleSettlementSnapshot(
+            entrySolPriceFiat = entry,
+            liveSolPriceFiat = liveSolPriceFiat,
+            fxDriftPercent = driftPct,
+            nextDueSol = if (effectiveRate > 0.0) loan.nextDueFiat / effectiveRate else 0.0,
+            remainingSol = if (effectiveRate > 0.0) loan.remainingFiat / effectiveRate else 0.0,
+            isFiatPegged = loan.fiatPeggedOracle,
+        )
+    }
+
     fun createAgreement(
         role: LoanRole,
         counterpartyName: String,
@@ -125,6 +168,8 @@ object SocialLoanEngine {
         fundingTxSignature: String? = null,
         id: String = UUID.randomUUID().toString().take(8),
         createdAtMs: Long = System.currentTimeMillis(),
+        entrySolPriceFiat: Double = 0.0,
+        fiatPeggedOracle: Boolean = true,
     ): LoanAgreement {
         val terms = calculateTerms(principalFiat, interestPercent, installmentCount, currency)
         return LoanAgreement(
@@ -146,6 +191,8 @@ object SocialLoanEngine {
             createdAtMs = createdAtMs,
             fundingTxSignature = fundingTxSignature,
             payments = emptyList(),
+            entrySolPriceFiat = entrySolPriceFiat.coerceAtLeast(0.0),
+            fiatPeggedOracle = fiatPeggedOracle,
         )
     }
 

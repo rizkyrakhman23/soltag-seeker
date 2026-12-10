@@ -42,6 +42,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,6 +74,8 @@ import com.solanamobile.seekerconnect.compose.SeekerConnectButton
 import com.soltag_seeker.MainViewModel
 import com.soltag_seeker.data.TransactionRecord
 import com.soltag_seeker.data.TxCategory
+import com.soltag_seeker.data.ValuedSplHolding
+import com.soltag_seeker.domain.RegionalCultureEngine
 import com.soltag_seeker.domain.SolTagEngine
 import com.soltag_seeker.hardware.DeviceHardwareManager
 import com.soltag_seeker.hardware.rememberTiltOffset
@@ -298,6 +302,174 @@ fun WalletSeekerScreen(
             }
         }
 
+        // ---- Live Long-Tail SPL Portfolio (Solana RPC getTokenAccountsByOwner + Batch CoinGecko Onchain Pro) ----
+        val fiatPerUsd = state.market?.fiatPerUsd(state.activeFiat)
+            ?: RegionalCultureEngine.profileFor(state.activeFiat).fallbackPerUsd
+        val totalSplFiat = state.splHoldings.sumOf { it.valueUsd } * fiatPerUsd
+        var watchInput by remember { mutableStateOf(state.watchedPortfolioAddress ?: "") }
+        var showAllSpl by remember { mutableStateOf(false) }
+
+        GlassCard(padding = 14.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Filled.AccountBalance, contentDescription = null, tint = c.accent, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            if (state.watchedPortfolioAddress != null) "Mainnet Watch Portfolio (${state.splHoldings.size})"
+                            else "Long-Tail SPL Portfolio (${state.splHoldings.size})",
+                            color = c.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            if (state.balanceHidden) "•••••• • CoinGecko Onchain Pro"
+                            else if (state.splHoldingsLoading) "Scanning RPC & batch pricing via CoinGecko…"
+                            else if (totalSplFiat > 0.0) "SPL Total ${SolTagEngine.formatFiat(totalSplFiat, state.activeFiat)} • Live CoinGecko"
+                            else "RPC getTokenAccountsByOwner + CoinGecko batch",
+                            color = if (totalSplFiat > 0.0) c.accent else c.textMuted,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = {
+                        hardware.vibrateTick()
+                        viewModel.refreshWalletSplPortfolio()
+                    },
+                    modifier = Modifier.size(28.dp),
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Scan SPL", tint = c.textSecondary, modifier = Modifier.size(15.dp))
+                }
+            }
+
+            if (state.watchedPortfolioAddress != null) {
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Read-Only Watch: ${SolTagEngine.shortAddress(state.watchedPortfolioAddress)}",
+                        color = c.cyan,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "Back to My Wallet",
+                        color = c.accent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable {
+                            hardware.vibrateTick()
+                            watchInput = ""
+                            viewModel.inspectMainnetPortfolioAddress(null)
+                        },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            if (state.splHoldingsLoading) {
+                Text("Fetching real on-chain SPL & Token-2022 accounts…", color = c.textSecondary, fontSize = 11.sp)
+            } else if (state.splHoldings.isEmpty()) {
+                Text(
+                    if (state.address == null) {
+                        "Connect a wallet or inspect any public Solana Mainnet address below to scan real Long-Tail SPL tokens."
+                    } else {
+                        "No positive SPL token accounts found on this address yet. Inspect any Mainnet wallet below to test live CoinGecko batch valuation."
+                    },
+                    color = c.textMuted,
+                    fontSize = 11.sp,
+                )
+            } else {
+                val visibleSpl = if (showAllSpl) state.splHoldings else state.splHoldings.take(5)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    visibleSpl.forEachIndexed { idx, holding ->
+                        SplHoldingRow(
+                            holding = holding,
+                            activeFiat = state.activeFiat,
+                            fiatPerUsd = fiatPerUsd,
+                            balanceHidden = state.balanceHidden,
+                            onXRay = {
+                                hardware.vibrateTick()
+                                viewModel.auditMint(holding.mint, switchToXRayTab = true)
+                            },
+                            onPay = {
+                                hardware.vibrateSuccess()
+                                viewModel.useHoldingInPayQr(holding)
+                            },
+                        )
+                        if (idx < visibleSpl.lastIndex) {
+                            HorizontalDivider(color = c.divider, thickness = 0.5.dp)
+                        }
+                    }
+                }
+                if (state.splHoldings.size > 5) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (showAllSpl) "Show top 5" else "Show all ${state.splHoldings.size} SPL tokens",
+                        color = c.accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable {
+                            hardware.vibrateTick()
+                            showAllSpl = !showAllSpl
+                        },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = c.divider, thickness = 0.5.dp)
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    OutlinedTextField(
+                        value = watchInput,
+                        onValueChange = { watchInput = it.trim() },
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text("Watch any Solana address (read-only)", fontSize = 11.sp) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = c.accent,
+                            unfocusedBorderColor = c.border,
+                        ),
+                    )
+                }
+                Button(
+                    onClick = {
+                        hardware.vibrateTick()
+                        val target = watchInput.ifBlank { "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY" }
+                        watchInput = target
+                        viewModel.inspectMainnetPortfolioAddress(target)
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = c.elevated, contentColor = c.accent),
+                ) {
+                    Text(
+                        if (watchInput.isBlank()) "Mainnet" else "Scan",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+
         // ---- Persistent On-Device Transaction History (Recent Activity) ----
         var showAllHistory by remember { mutableStateOf(false) }
         GlassCard(padding = 14.dp) {
@@ -464,6 +636,110 @@ fun WalletSeekerScreen(
             }
         }
         Spacer(Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun SplHoldingRow(
+    holding: ValuedSplHolding,
+    activeFiat: String,
+    fiatPerUsd: Double,
+    balanceHidden: Boolean,
+    onXRay: () -> Unit,
+    onPay: () -> Unit,
+) {
+    val c = LocalSolTagColors.current
+    val valueFiat = holding.valueUsd * fiatPerUsd
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                    holding.symbol,
+                    color = c.textPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (holding.isThinLiquidity) {
+                    Surface(
+                        shape = RoundedCornerShape(5.dp),
+                        color = c.crimson.copy(alpha = 0.16f),
+                        border = BorderStroke(0.5.dp, c.crimson.copy(alpha = 0.4f)),
+                    ) {
+                        Text(
+                            "THIN LIQ",
+                            color = c.crimson,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                        )
+                    }
+                }
+                if (holding.isToken2022) {
+                    Surface(
+                        shape = RoundedCornerShape(5.dp),
+                        color = c.purple.copy(alpha = 0.16f),
+                    ) {
+                        Text(
+                            "T22",
+                            color = c.purple,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                        )
+                    }
+                }
+            }
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Text(
+                    if (balanceHidden) "•••• ${holding.symbol}"
+                    else "${SolTagEngine.formatCrypto(holding.uiAmount, holding.symbol)} ${holding.symbol}" +
+                        if (holding.isPricedByCoinGecko && valueFiat > 0.0) " • ${SolTagEngine.formatFiat(valueFiat, activeFiat)}"
+                        else " • ${holding.cluster}",
+                    color = if (holding.isPricedByCoinGecko) c.textSecondary else c.textMuted,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                )
+            }
+        }
+        Spacer(Modifier.width(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(
+                onClick = onXRay,
+                shape = RoundedCornerShape(8.dp),
+                color = c.elevated,
+                border = BorderStroke(0.5.dp, c.border),
+            ) {
+                Text(
+                    "X-Ray",
+                    color = c.textPrimary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+            Surface(
+                onClick = onPay,
+                shape = RoundedCornerShape(8.dp),
+                color = c.accent.copy(alpha = 0.16f),
+                border = BorderStroke(0.5.dp, c.accent.copy(alpha = 0.45f)),
+            ) {
+                Text(
+                    "Pay",
+                    color = c.accent,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                )
+            }
+        }
     }
 }
 

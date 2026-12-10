@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -78,6 +79,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.soltag_seeker.MainViewModel
 import com.soltag_seeker.data.JupiterQuoteClient
+import com.soltag_seeker.domain.GlobalCommerceAndSolanaEngine
 import com.soltag_seeker.domain.RegionalCultureEngine
 import com.soltag_seeker.domain.SolTagEngine
 import com.soltag_seeker.domain.UiStrings
@@ -112,6 +114,15 @@ fun NfcSplitPayScreen(
         tipSol: Double,
         serverTipRecipient: String?,
         fallbackUri: String,
+        fiatLabel: String,
+    ) -> Unit,
+    onExecuteSplToken: (
+        recipient: String,
+        mint: String,
+        symbol: String,
+        uiAmount: Double,
+        decimals: Int,
+        isToken2022: Boolean,
         fiatLabel: String,
     ) -> Unit,
     onFundTipPass: () -> Unit,
@@ -175,8 +186,10 @@ fun NfcSplitPayScreen(
     val fiatPrices = state.market?.pricesInFiat(state.activeFiat) ?: emptyMap()
     val fiatPerUsd = state.market?.fiatPerUsd(state.activeFiat) ?: profile.fallbackPerUsd
     val customLt = state.activeLongTailToken
+    var riskOverrideConfirmed by remember(customLt?.mint, token) { mutableStateOf(false) }
     LaunchedEffect(customLt?.mint) {
         if (customLt != null) token = customLt.symbol
+        else if (token !in listOf("SOL", "USDC", "JUP", "BONK", "NVDAx")) token = "SOL"
     }
     val selectedTokenPriceInFiat = if (customLt != null && token == customLt.symbol) {
         customLt.priceUsd * fiatPerUsd
@@ -1115,11 +1128,77 @@ fun NfcSplitPayScreen(
             }
         }
         val validServerAddr = state.serverWalletInput.takeIf { state.directTipToServer && SolTagEngine.isValidBase58Address(it) }
+        val isActiveCustomLt = customLt != null && token == customLt.symbol
+        val activeGuard = remember(token, isActiveCustomLt, customLt, jq) {
+            GlobalCommerceAndSolanaEngine.evaluateExecutionGuard(
+                tokenSymbol = token,
+                isHoneypot = if (isActiveCustomLt) customLt?.isHoneypot else null,
+                safetyScore = if (isActiveCustomLt) customLt?.safetyScore else null,
+                liquidityUsd = if (isActiveCustomLt) customLt?.liquidityUsd else null,
+                jupiterPriceImpactPct = jq?.takeIf { it.inputMint == activeQuoteMint }?.priceImpactPct,
+                jupiterSpreadPct = jq?.takeIf { it.inputMint == activeQuoteMint }?.spreadVsCoinGeckoPct,
+            )
+        }
+        val guardBlocked = activeGuard.requiresExplicitAck && !riskOverrideConfirmed
+        val useRealSplTransfer = token != "SOL" && splToken != null && (perPersonCrypto ?: 0.0) > 0.0 && validServerAddr == null
+
+        if (activeGuard.level != GlobalCommerceAndSolanaEngine.ExecutionGuardLevel.SAFE) {
+            val guardColor = if (activeGuard.requiresExplicitAck) c.crimson else c.amber
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = guardColor.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, guardColor.copy(alpha = 0.6f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Filled.Warning, contentDescription = null, tint = guardColor, modifier = Modifier.size(16.dp))
+                        Text(activeGuard.headline, color = guardColor, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                    activeGuard.reasons.forEach { reason ->
+                        Text("• $reason", color = c.textPrimary, fontSize = 11.sp, lineHeight = 15.sp)
+                    }
+                    if (activeGuard.requiresExplicitAck) {
+                        Spacer(Modifier.height(2.dp))
+                        Surface(
+                            onClick = {
+                                hardware.vibrateTick()
+                                riskOverrideConfirmed = !riskOverrideConfirmed
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (riskOverrideConfirmed) guardColor.copy(alpha = 0.25f) else c.surface,
+                            border = BorderStroke(0.75.dp, guardColor),
+                        ) {
+                            Text(
+                                if (riskOverrideConfirmed) "✓ Risk override confirmed — signing unlocked"
+                                else "Tap to acknowledge HIGH RISK before signing",
+                                color = if (riskOverrideConfirmed) c.textPrimary else guardColor,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         Button(
             onClick = {
                 if (state.address == null) {
                     hardware.vibrateTick()
                     onConnectWallet()
+                } else if (useRealSplTransfer && splToken != null && perPersonCrypto != null) {
+                    hardware.vibrateSuccess()
+                    onExecuteSplToken(
+                        payTargetRecipient,
+                        splToken,
+                        token,
+                        perPersonCrypto,
+                        activeQuoteDecimals,
+                        isActiveCustomLt && (customLt?.isToken2022 == true),
+                        totalFiatLabel,
+                    )
                 } else {
                     hardware.vibrateSuccess()
                     onExecuteAtomicSol(
@@ -1132,23 +1211,56 @@ fun NfcSplitPayScreen(
                     )
                 }
             },
-            enabled = !state.isLoading,
+            enabled = !state.isLoading && !guardBlocked,
             modifier = Modifier.fillMaxWidth().height(52.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (guardBlocked) c.crimson.copy(alpha = 0.35f) else c.accent,
+                contentColor = if (guardBlocked) c.textPrimary else c.onAccent,
+            ),
             shape = RoundedCornerShape(16.dp),
         ) {
             Text(
                 when {
                     state.address == null -> strings.connectWalletCta
+                    guardBlocked -> "Blocked by Execution Guard (Ack Risk Above)"
                     validServerAddr != null && perPersonTipSol > 0 -> "Send Atomic 2-Leg SOL (Bill + Tip)"
-                    token != "SOL" -> "Send Equivalent SOL (Devnet)"
+                    useRealSplTransfer && perPersonCrypto != null ->
+                        "Send ${SolTagEngine.formatCrypto(perPersonCrypto, token)} $token (SPL TransferChecked)"
                     else -> strings.signAndPayCta
                 },
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (state.address != null && useRealSplTransfer) {
+            OutlinedButton(
+                onClick = {
+                    hardware.vibrateTick()
+                    onExecuteAtomicSol(
+                        payTargetRecipient,
+                        perPersonBillSol,
+                        perPersonTipSol,
+                        validServerAddr,
+                        solanaPayUri,
+                        totalFiatLabel,
+                    )
+                },
+                enabled = !state.isLoading && !guardBlocked,
+                modifier = Modifier.fillMaxWidth().height(42.dp),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(0.75.dp, c.accent.copy(alpha = 0.4f)),
+            ) {
+                Text(
+                    "Or Pay Equivalent SOL (${"%.4f".format(Locale.US, perPersonBillSol + perPersonTipSol)} SOL Devnet)",
+                    color = c.accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (state.address != null) {
             OutlinedButton(

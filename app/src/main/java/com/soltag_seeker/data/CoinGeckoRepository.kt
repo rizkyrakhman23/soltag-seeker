@@ -105,6 +105,22 @@ data class TrendingResult(
     val label: String,
 )
 
+data class ValuedSplHolding(
+    val mint: String,
+    val symbol: String,
+    val name: String,
+    val uiAmount: Double,
+    val decimals: Int,
+    val isToken2022: Boolean,
+    val cluster: String,
+    val priceUsd: Double,
+    val valueUsd: Double,
+    val liquidityUsd: Double,
+    val isPricedByCoinGecko: Boolean,
+) {
+    val isThinLiquidity: Boolean get() = isPricedByCoinGecko && liquidityUsd in 0.01..50_000.0
+}
+
 /**
  * Live CoinGecko Multi-Fiat (26 Verified Currencies + Gold XAU) + GeckoTerminal Solana Repository.
  *
@@ -512,6 +528,42 @@ class CoinGeckoRepository(context: Context) {
     }
 
     // ------------------------------------------------------------------
+    // 3b) Batch Live CoinGecko Onchain Valuation for Real Wallet SPL Holdings
+    //     Calls /onchain/networks/solana/tokens/multi/{mints} in ONE HTTP request!
+    // ------------------------------------------------------------------
+    suspend fun valueWalletSplHoldings(holdings: List<WalletSplHolding>): List<ValuedSplHolding> =
+        withContext(Dispatchers.IO) {
+            if (holdings.isEmpty()) return@withContext emptyList()
+            val uniqueMints = holdings.map { it.mint }.distinct().take(30)
+            val path = "/networks/solana/tokens/multi/${uniqueMints.joinToString(",")}"
+            val proxyBase = activeProxyBaseUrl()
+            val primaryUrl = if (proxyBase != null) "$proxyBase/onchain$path"
+                else if (apiKey() != null) "https://pro-api.coingecko.com/api/v3/onchain$path"
+                else "https://api.geckoterminal.com/api/v2$path"
+            val fallbackUrl = "https://api.geckoterminal.com/api/v2$path"
+            val body = getWithFallback(primaryUrl, if (primaryUrl != fallbackUrl) fallbackUrl else null)
+            val metaByMint = if (body != null) parseBatchTokensMultiJson(body) else emptyMap()
+            holdings.map { h ->
+                val meta = metaByMint[h.mint]
+                val priceUsd = meta?.priceUsd ?: 0.0
+                val knownSym = SolTagEngine.VERIFIED_MINTS.entries.firstOrNull { it.value == h.mint }?.key
+                ValuedSplHolding(
+                    mint = h.mint,
+                    symbol = meta?.symbol ?: knownSym ?: SolTagEngine.shortAddress(h.mint),
+                    name = meta?.name ?: if (h.cluster == "devnet") "Devnet SPL Token" else "Solana SPL Token",
+                    uiAmount = h.uiAmount,
+                    decimals = h.decimals,
+                    isToken2022 = h.isToken2022,
+                    cluster = h.cluster,
+                    priceUsd = priceUsd,
+                    valueUsd = h.uiAmount * priceUsd,
+                    liquidityUsd = meta?.liquidityUsd ?: 0.0,
+                    isPricedByCoinGecko = meta != null && priceUsd > 0.0,
+                )
+            }.sortedWith(compareByDescending<ValuedSplHolding> { it.valueUsd }.thenByDescending { it.uiAmount })
+        }
+
+    // ------------------------------------------------------------------
     // 4) Live Proxy Health Verification (Fast 4s probe + Direct CoinGecko fallback verify)
     // ------------------------------------------------------------------
     suspend fun pingProxyHealth(): ProxyHealthResult = withContext(Dispatchers.IO) {
@@ -620,6 +672,43 @@ class CoinGeckoRepository(context: Context) {
                 )
             } catch (_: Exception) {
                 ProxyHealthResult(false, latencyMs, "parse-error", false, endpointUrl)
+            }
+        }
+
+        data class BatchTokenMeta(
+            val mint: String,
+            val symbol: String,
+            val name: String,
+            val priceUsd: Double,
+            val liquidityUsd: Double,
+        )
+
+        fun parseBatchTokensMultiJson(body: String): Map<String, BatchTokenMeta> {
+            return try {
+                val arr = JSONObject(body).optJSONArray("data") ?: return emptyMap()
+                val out = linkedMapOf<String, BatchTokenMeta>()
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val attrs = item.optJSONObject("attributes") ?: continue
+                    val addr = attrs.optString("address", "").ifBlank {
+                        item.optString("id", "").substringAfter("solana_", "")
+                    }
+                    if (addr.isBlank()) continue
+                    val priceUsd = attrs.optString("price_usd", "").toDoubleOrNull()
+                        ?: attrs.optDouble("price_usd", 0.0).takeIf { !it.isNaN() } ?: 0.0
+                    val liqUsd = attrs.optString("total_reserve_in_usd", "").toDoubleOrNull()
+                        ?: attrs.optDouble("total_reserve_in_usd", 0.0).takeIf { !it.isNaN() } ?: 0.0
+                    out[addr] = BatchTokenMeta(
+                        mint = addr,
+                        symbol = attrs.optString("symbol", "SPL").ifBlank { "SPL" }.uppercase(Locale.US),
+                        name = attrs.optString("name", "Solana Token").ifBlank { "Solana Token" },
+                        priceUsd = priceUsd,
+                        liquidityUsd = liqUsd,
+                    )
+                }
+                out
+            } catch (_: Exception) {
+                emptyMap()
             }
         }
 
