@@ -16,6 +16,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -289,7 +290,7 @@ fun NfcSplitPayScreen(
             .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // ---- 1) Revolut-Style Segmented Mode Switcher ----
+        // ---- 1) Revolut-Style Monochrome Segmented Mode Switcher ----
         LuxurySegmentedControl(
             options = listOf(strings.qrReceiveMode, strings.qrPayMode),
             selectedIndex = if (qrModeIsPayTransfer) 1 else 0,
@@ -297,11 +298,11 @@ fun NfcSplitPayScreen(
                 hardware.vibrateTick()
                 qrModeIsPayTransfer = idx == 1
             },
-            accentColor = if (qrModeIsPayTransfer) c.amber else c.accent,
+            accentColor = if (qrModeIsPayTransfer) c.amber else null,
         )
 
-        // ---- 2) Hero Amount + Live CoinGecko Spot + Immediate QR Card (Visible Above The Fold!) ----
-        GlassCard {
+        // ---- 2) Hero Amount + Live CoinGecko Spot + Immediate QR Card (Balanced for 360dp Above-the-Fold!) ----
+        GlassCard(padding = 14.dp) {
             // Top bar: Currency Selector Pill + GPS + Live + 60s Lock
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -316,27 +317,27 @@ fun NfcSplitPayScreen(
                         },
                         shape = RoundedCornerShape(999.dp),
                         color = c.elevated,
-                        border = BorderStroke(0.75.dp, c.border),
+                        border = BorderStroke(0.5.dp, c.border),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("${profile.flag} ${profile.code}", color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(14.dp))
+                            Text("${profile.flag} ${profile.code}", color = c.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                            Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(13.dp))
                         }
                     }
                     Surface(
                         onClick = { locationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION) },
                         shape = RoundedCornerShape(999.dp),
                         color = c.elevated,
-                        border = BorderStroke(0.75.dp, c.border),
+                        border = BorderStroke(0.5.dp, c.border),
                     ) {
                         Icon(
                             Icons.Filled.LocationOn,
                             contentDescription = "GPS",
                             tint = c.accent,
-                            modifier = Modifier.padding(6.dp).size(14.dp),
+                            modifier = Modifier.padding(5.dp).size(13.dp),
                         )
                     }
                 }
@@ -348,29 +349,29 @@ fun NfcSplitPayScreen(
                             viewModel.lockCoinGeckoRate60s()
                         },
                         shape = RoundedCornerShape(999.dp),
-                        color = if (state.rateLockSecondsLeft > 0) c.accent.copy(alpha = 0.16f) else c.elevated,
-                        border = BorderStroke(0.75.dp, if (state.rateLockSecondsLeft > 0) c.accent else c.border),
+                        color = if (state.rateLockSecondsLeft > 0) c.accent.copy(alpha = 0.14f) else c.elevated,
+                        border = BorderStroke(0.5.dp, if (state.rateLockSecondsLeft > 0) c.accent else c.border),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Filled.LockClock, contentDescription = null, tint = c.accent, modifier = Modifier.size(12.dp))
+                            Icon(Icons.Filled.LockClock, contentDescription = null, tint = c.accent, modifier = Modifier.size(11.dp))
                             Spacer(Modifier.width(3.dp))
                             Text(
                                 if (state.rateLockSecondsLeft > 0) "${state.rateLockSecondsLeft}s" else "Lock",
                                 color = c.accent,
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                             )
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
 
-            // Clean Single Hero Amount Editor (No double "Base amount" clutter!)
+            // Dead-Centered Hero Amount Editor (IntrinsicSize.Min eliminates left-aligned drift!)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -384,10 +385,10 @@ fun NfcSplitPayScreen(
                         Text(
                             profile.symbol.trim(),
                             color = c.textSecondary,
-                            fontSize = 24.sp,
+                            fontSize = 22.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(5.dp))
                         BasicTextField(
                             value = amountInput,
                             onValueChange = { raw ->
@@ -397,26 +398,27 @@ fun NfcSplitPayScreen(
                                 }
                             },
                             singleLine = true,
+                            modifier = Modifier.width(IntrinsicSize.Min),
                             textStyle = TextStyle(
                                 color = c.textPrimary,
-                                fontSize = 36.sp,
+                                fontSize = 34.sp,
                                 fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Start,
+                                textAlign = TextAlign.Center,
                                 fontFeatureSettings = "tnum",
                             ),
                             cursorBrush = SolidColor(c.accent),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             decorationBox = { inner ->
-                                Box(contentAlignment = Alignment.CenterStart) {
+                                Box(contentAlignment = Alignment.Center) {
                                     if (amountInput.isEmpty()) {
-                                        Text("0", color = c.textMuted, fontSize = 36.sp, fontWeight = FontWeight.Bold)
+                                        Text("0", color = c.textMuted, fontSize = 34.sp, fontWeight = FontWeight.Bold)
                                     }
                                     inner()
                                 }
                             },
                         )
                     }
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         if (perPersonCrypto != null) {
                             val splitNote = if (state.splitWays > 1) " (${state.splitWays}x • $perPersonFiatLabel)" else ""
@@ -425,7 +427,7 @@ fun NfcSplitPayScreen(
                             "—"
                         },
                         color = c.accent,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         style = TextStyle(fontFeatureSettings = "tnum"),
                     )
@@ -433,25 +435,26 @@ fun NfcSplitPayScreen(
                         Text(
                             "Includes tip $tipFiatLabel" + if (state.directTipToServer) " (100% direct to server)" else "",
                             color = c.lime,
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                         )
                     }
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
-            // Compact Token Row (Standard + ANY Audited 51M+ CoinGecko Long-Tail Token!)
+            // Crisp Equal-Width Token Selector Row (Zero right-edge clipping on 360dp!)
+            val baseTokens = listOf("SOL", "USDC", "JUP", "BONK", "NVDAx")
+            val hasCustomLt = customLt != null && customLt.symbol !in baseTokens
+            val tokenChoices = if (hasCustomLt) listOf(customLt!!.symbol) + baseTokens else baseTokens
             Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                val baseTokens = listOf("SOL", "USDC", "JUP", "BONK", "NVDAx")
-                val tokenChoices = if (customLt != null && customLt.symbol !in baseTokens) {
-                    listOf(customLt.symbol) + baseTokens
+                modifier = if (hasCustomLt) {
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                 } else {
-                    baseTokens
-                }
+                    Modifier.fillMaxWidth()
+                },
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
                 tokenChoices.forEach { sym ->
                     val isLongTailChip = customLt != null && sym == customLt.symbol
                     LuxuryPillChip(
@@ -459,6 +462,7 @@ fun NfcSplitPayScreen(
                         selected = token == sym,
                         selectedColor = if (isLongTailChip) c.purple else c.accent,
                         onClick = { hardware.vibrateTick(); token = sym },
+                        modifier = if (!hasCustomLt) Modifier.weight(1f) else Modifier,
                     )
                 }
             }
@@ -550,11 +554,11 @@ fun NfcSplitPayScreen(
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
-            HorizontalDivider(color = c.divider, thickness = 0.75.dp)
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = c.divider, thickness = 0.5.dp)
+            Spacer(Modifier.height(10.dp))
 
-            // ---- Immediate Dual-Mode QR Display ----
+            // ---- Immediate Dual-Mode QR Display (Compact so full QR stays cleanly above bottom nav!) ----
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -573,18 +577,18 @@ fun NfcSplitPayScreen(
                             onClick = { openAmountReceive = true },
                         )
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
                     if (qrBitmap != null) {
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             Image(
                                 bitmap = qrBitmap.asImageBitmap(),
                                 contentDescription = "Solana Receive QR",
                                 modifier = Modifier
-                                    .size(186.dp)
-                                    .clip(RoundedCornerShape(18.dp))
+                                    .size(156.dp)
+                                    .clip(RoundedCornerShape(16.dp))
                                     .background(Color.White)
-                                    .border(1.5.dp, c.accent.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
-                                    .padding(10.dp),
+                                    .border(1.dp, c.border, RoundedCornerShape(16.dp))
+                                    .padding(8.dp),
                             )
                         }
                     }
@@ -1105,7 +1109,7 @@ fun NfcSplitPayScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "Paying → ${state.scannedPayLabel ?: "Recipient"} (${SolTagEngine.shortAddress(payTargetRecipient)})",
+                        "Paying: ${state.scannedPayLabel ?: "Recipient"} (${SolTagEngine.shortAddress(payTargetRecipient)})",
                         color = c.accent,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -1278,7 +1282,7 @@ fun NfcSplitPayScreen(
                 Text("Sign Split Receipt (0 Gas)", color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(88.dp))
     }
 
     if (currencySheetOpen) {

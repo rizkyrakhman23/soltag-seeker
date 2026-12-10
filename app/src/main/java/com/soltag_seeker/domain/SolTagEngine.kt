@@ -442,10 +442,10 @@ object SolTagEngine {
         RegionalCultureEngine.formatFiat(amount, currency)
 
     fun formatUsd(value: Double): String = when {
-        value >= 1_000_000 -> "$" + "%.2f".format(Locale.US, value / 1_000_000) + "M"
-        value >= 1_000 -> "$" + "%.1f".format(Locale.US, value / 1_000) + "K"
-        value >= 1 -> "$" + "%.2f".format(Locale.US, value)
-        value > 0 -> "$" + "%.6f".format(Locale.US, value)
+        value >= 999_950.0 -> "$" + "%.2f".format(Locale.US, value / 1_000_000.0) + "M"
+        value >= 1_000.0 -> "$" + "%.1f".format(Locale.US, value / 1_000.0) + "K"
+        value >= 1.0 -> "$" + "%.2f".format(Locale.US, value)
+        value > 0.0 -> "$" + "%.6f".format(Locale.US, value).trimEnd('0').trimEnd('.')
         else -> "$0.00"
     }
 

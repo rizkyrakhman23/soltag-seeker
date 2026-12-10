@@ -204,88 +204,96 @@ class MainActivity : ComponentActivity() {
                                 .navigationBarsPadding()
                                 .imePadding(),
                         ) {
-                            // ---- Ultra-Clean Top Bar (Brand + Flag + Single CoinGecko Pill + Settings) ----
+                            // ---- Single Sleek Top Bar (Brand + Wallet Pill + CoinGecko Pill + Settings — Zero Truncation!) ----
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.weight(1f),
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                                 ) {
-                                    SolTagBrandMark(size = 28.dp)
+                                    SolTagBrandMark(size = 26.dp)
                                     Text(
                                         "SolTag",
-                                        fontSize = 18.sp,
+                                        fontSize = 16.sp,
                                         color = c.textPrimary,
                                         fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.2.sp,
+                                        letterSpacing = 0.1.sp,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
                                     )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    // Compact Wallet Status Pill (replaces bulky 2nd row!)
                                     Surface(
                                         onClick = {
                                             hardware.vibrateTick()
-                                            settingsOpen = true
+                                            if (state.address == null) viewModel.connect(this@MainActivity)
+                                            else viewModel.selectTab(4)
                                         },
                                         shape = RoundedCornerShape(999.dp),
-                                        color = c.elevated,
-                                        border = BorderStroke(0.75.dp, c.border),
+                                        color = if (state.address != null) c.elevated else c.accent.copy(alpha = 0.14f),
+                                        border = BorderStroke(
+                                            0.5.dp,
+                                            if (state.address != null) c.border else c.accent.copy(alpha = 0.45f),
+                                        ),
                                     ) {
-                                        Text(
-                                            state.language.flag,
-                                            fontSize = 11.sp,
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                        )
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(5.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if (state.address != null) c.accent else c.accent),
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                                Text(
+                                                    when {
+                                                        state.address == null -> "Connect"
+                                                        state.balanceHidden -> "••••"
+                                                        else -> "${"%.2f".format(Locale.US, state.solBalance ?: 0.0)} SOL"
+                                                    },
+                                                    color = if (state.address != null) c.textPrimary else c.accent,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    style = TextStyle(fontFeatureSettings = "tnum"),
+                                                )
+                                            }
+                                        }
                                     }
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     CoinGeckoAttributionPill(
                                         onLongPress = {
                                             hardware.vibrateSuccess()
                                             viewModel.verifyProxyHealthLive(showToast = true)
                                         },
                                     )
-                                    Spacer(Modifier.width(4.dp))
                                     IconButton(
                                         onClick = {
                                             hardware.vibrateTick()
                                             settingsOpen = true
                                         },
-                                        modifier = Modifier.size(34.dp),
+                                        modifier = Modifier.size(30.dp),
                                     ) {
                                         Icon(
                                             Icons.Filled.Settings,
                                             contentDescription = "Settings",
                                             tint = c.textSecondary,
-                                            modifier = Modifier.size(20.dp),
+                                            modifier = Modifier.size(18.dp),
                                         )
                                     }
                                 }
                             }
-
-                            // ---- Global Wallet Balance Strip + Privacy Eye Toggle (Visible across app!) ----
-                            GlobalBalanceStrip(
-                                address = state.address,
-                                solBalance = state.solBalance,
-                                solPriceInActiveFiat = state.market?.quote("SOL")?.priceIn(state.activeFiat) ?: 0.0,
-                                activeFiat = state.activeFiat,
-                                hidden = state.balanceHidden,
-                                onToggleHidden = {
-                                    hardware.vibrateTick()
-                                    viewModel.toggleBalanceHidden()
-                                },
-                                onTapWallet = {
-                                    hardware.vibrateTick()
-                                    if (state.address == null) viewModel.connect(this@MainActivity)
-                                    else viewModel.selectTab(4)
-                                },
-                                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp),
-                            )
 
                             Box(modifier = Modifier.weight(1f)) {
                                 when (state.activeTab) {
@@ -398,7 +406,6 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                             }
-                            Spacer(Modifier.height(78.dp))
                         }
 
                         FloatingStatusToast(
@@ -407,7 +414,7 @@ class MainActivity : ComponentActivity() {
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()
                                 .padding(horizontal = 20.dp)
-                                .padding(bottom = 86.dp),
+                                .padding(bottom = 76.dp),
                         )
 
                         FloatingBottomNav(
@@ -422,7 +429,7 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()
-                                .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                                .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
                         )
 
                         // Optional 6-Digit PIN Lock & Step-Up Authorization Overlay (Default OFF on fresh install)
@@ -999,109 +1006,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/**
- * Compact Global Balance Strip visible right beneath the TopBar:
- * - Shows live wallet fiat value (via CoinGecko API) + SOL balance
- * - Includes the standard fintech Privacy Eye icon (hide/show as ••••••)
- * - 1 tap connects wallet (if disconnected) or opens Wallet Metal Card
- */
-@Composable
-private fun GlobalBalanceStrip(
-    address: String?,
-    solBalance: Double?,
-    solPriceInActiveFiat: Double,
-    activeFiat: String,
-    hidden: Boolean,
-    onToggleHidden: () -> Unit,
-    onTapWallet: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val c = LocalSolTagColors.current
-    val balSol = solBalance ?: 0.0
-    val fiatValue = balSol * solPriceInActiveFiat
-    val masked = "••••••"
-
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = c.card,
-        border = BorderStroke(0.75.dp, c.border),
-        shadowElevation = if (c.isDark) 0.dp else 1.dp,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onTapWallet)
-                .padding(horizontal = 12.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(if (address != null) c.accent else c.textMuted),
-                )
-                Spacer(Modifier.width(8.dp))
-                if (address == null) {
-                    Text(
-                        "Connect Wallet (MWA 2.0)",
-                        color = c.accent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                } else {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                if (hidden) masked else SolTagEngine.formatFiat(fiatValue, activeFiat),
-                                color = c.textPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                style = TextStyle(fontFeatureSettings = "tnum"),
-                                maxLines = 1,
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                if (hidden) "•••• SOL" else "${"%.4f".format(Locale.US, balSol)} SOL",
-                                color = c.textSecondary,
-                                fontSize = 11.sp,
-                                style = TextStyle(fontFeatureSettings = "tnum"),
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (solPriceInActiveFiat > 0 && address == null) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Text(
-                            "1 SOL ≈ ${SolTagEngine.formatFiat(solPriceInActiveFiat, activeFiat)}",
-                            color = c.textMuted,
-                            fontSize = 10.sp,
-                            style = TextStyle(fontFeatureSettings = "tnum"),
-                            maxLines = 1,
-                        )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                }
-                IconButton(onClick = onToggleHidden, modifier = Modifier.size(28.dp)) {
-                    Icon(
-                        if (hidden) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                        contentDescription = "Toggle Balance Visibility",
-                        tint = c.textSecondary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
 private data class NavItem(val label: String, val icon: ImageVector)
 
 @Composable
@@ -1122,13 +1026,13 @@ private fun FloatingBottomNav(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .border(0.75.dp, c.border, RoundedCornerShape(26.dp)),
-        shape = RoundedCornerShape(26.dp),
-        color = c.card.copy(alpha = 0.97f),
-        shadowElevation = if (c.isDark) 0.dp else 6.dp,
+            .border(0.5.dp, c.border, RoundedCornerShape(22.dp)),
+        shape = RoundedCornerShape(22.dp),
+        color = c.card.copy(alpha = 0.96f),
+        shadowElevation = if (c.isDark) 6.dp else 8.dp,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1137,23 +1041,23 @@ private fun FloatingBottomNav(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(if (isSelected) c.accent.copy(alpha = 0.14f) else Color.Transparent)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (isSelected) c.accent.copy(alpha = 0.12f) else Color.Transparent)
                         .clickable { onSelect(index) }
-                        .padding(horizontal = 4.dp, vertical = 7.dp),
+                        .padding(horizontal = 2.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(
                         item.icon,
                         contentDescription = item.label,
                         tint = if (isSelected) c.accent else c.textMuted,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(19.dp),
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
                         item.label,
                         color = if (isSelected) c.accent else c.textMuted,
-                        fontSize = 10.sp,
+                        fontSize = 9.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,

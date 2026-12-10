@@ -10,9 +10,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
@@ -57,7 +60,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -140,15 +145,15 @@ fun XRayRadarScreen(
             .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // ---- Clean Header with Compact Alert & Refresh Icons (No developer-jargon cards!) ----
+        // ---- Compact 1-Line Header with Alert & Refresh Icons ----
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Token X-Ray & Radar", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                Text("Mainnet authority audit & live Solana pools", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                Text("Token X-Ray", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("CoinGecko Pro audit & live Solana pools", color = c.textMuted, fontSize = 11.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(
@@ -157,75 +162,95 @@ fun XRayRadarScreen(
                         if (top != null) fireAlert(top) else viewModel.refreshTrending()
                     },
                     shape = RoundedCornerShape(999.dp),
-                    color = c.elevated,
-                    border = BorderStroke(0.75.dp, c.border),
+                    color = c.card,
+                    border = BorderStroke(0.5.dp, c.border),
                 ) {
                     Icon(
                         Icons.Filled.Notifications,
                         contentDescription = "Test Push Alert",
                         tint = c.accent,
-                        modifier = Modifier.padding(8.dp).size(16.dp),
+                        modifier = Modifier.padding(7.dp).size(15.dp),
                     )
                 }
                 Surface(
                     onClick = { hardware.vibrateTick(); viewModel.refreshTrending() },
                     shape = RoundedCornerShape(999.dp),
-                    color = c.elevated,
-                    border = BorderStroke(0.75.dp, c.border),
+                    color = c.card,
+                    border = BorderStroke(0.5.dp, c.border),
                 ) {
                     Icon(
                         Icons.Filled.Refresh,
                         contentDescription = "Refresh",
                         tint = c.textPrimary,
-                        modifier = Modifier.padding(8.dp).size(16.dp),
+                        modifier = Modifier.padding(7.dp).size(15.dp),
                     )
                 }
             }
         }
 
-        // ---- Search Bar ----
-        OutlinedTextField(
-            value = mintInput,
-            onValueChange = { mintInput = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Paste Solana mint or Solscan / DexScreener link", color = c.textMuted, fontSize = 13.sp) },
-            singleLine = true,
-            trailingIcon = {
-                if (state.auditLoading) {
-                    CircularProgressIndicator(color = c.accent, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                } else {
-                    IconButton(onClick = {
-                        val mint = SolTagEngine.extractSolanaMintFromSharedText(mintInput)
-                        if (mint != null) {
-                            hardware.vibrateTick()
-                            viewModel.auditMint(mint)
-                        } else {
-                            viewModel.setAlertMessage("No valid Solana Base58 mint found.")
-                        }
-                    }) { Icon(Icons.Filled.Search, contentDescription = "Audit", tint = c.accent) }
-                }
-            },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = c.accent,
-                unfocusedBorderColor = c.border,
-                focusedTextColor = c.textPrimary,
-                unfocusedTextColor = c.textPrimary,
-                cursorColor = c.accent,
-            ),
-            shape = RoundedCornerShape(16.dp),
-        )
-
-        // ---- Quick Verified Tokens Bar (Solana Seeker SKR + CoinGecko xStocks RWA + Long Tail) ----
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        // ---- Slim Single-Line Search Capsule (44dp height — replaces clunky 2-line box!) ----
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .border(0.5.dp, c.border, RoundedCornerShape(14.dp)),
+            shape = RoundedCornerShape(14.dp),
+            color = c.card,
         ) {
-            LuxuryPillChip("JUP", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.JUP_MINT) })
-            LuxuryPillChip("SKR (Seeker)", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.SKR_MINT) }, selectedColor = c.purple)
-            LuxuryPillChip("NVDAx (RWA)", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.NVDAX_MINT) })
-            LuxuryPillChip("TSLAx (RWA)", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.TSLAX_MINT) })
-            LuxuryPillChip("BONK", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.BONK_MINT) })
-            LuxuryPillChip("Risk Check", false, { hardware.vibrateTick(); viewModel.showRugTrapDemo() }, selectedColor = c.crimson)
+            Row(
+                modifier = Modifier.fillMaxSize().padding(start = 14.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (mintInput.isEmpty()) {
+                        Text(
+                            "Paste Solana mint or Solscan link…",
+                            color = c.textMuted,
+                            fontSize = 12.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BasicTextField(
+                        value = mintInput,
+                        onValueChange = { mintInput = it },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = TextStyle(color = c.textPrimary, fontSize = 12.5.sp),
+                        cursorBrush = SolidColor(c.accent),
+                    )
+                }
+                if (state.auditLoading) {
+                    CircularProgressIndicator(color = c.accent, modifier = Modifier.padding(end = 8.dp).size(16.dp), strokeWidth = 2.dp)
+                } else {
+                    IconButton(
+                        onClick = {
+                            val mint = SolTagEngine.extractSolanaMintFromSharedText(mintInput)
+                            if (mint != null) {
+                                hardware.vibrateTick()
+                                viewModel.auditMint(mint)
+                            } else {
+                                viewModel.setAlertMessage("No valid Solana Base58 mint found.")
+                            }
+                        },
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(Icons.Filled.Search, contentDescription = "Audit", tint = c.accent, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+
+        // ---- Equal-Width Quick Verified Tokens Bar (Zero right-edge clipping on 360dp!) ----
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            LuxuryPillChip("JUP", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.JUP_MINT) }, modifier = Modifier.weight(1f))
+            LuxuryPillChip("SKR", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.SKR_MINT) }, selectedColor = c.purple, modifier = Modifier.weight(1f))
+            LuxuryPillChip("NVDAx", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.NVDAX_MINT) }, modifier = Modifier.weight(1.15f))
+            LuxuryPillChip("TSLAx", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.TSLAX_MINT) }, modifier = Modifier.weight(1.15f))
+            LuxuryPillChip("Risk", false, { hardware.vibrateTick(); viewModel.showRugTrapDemo() }, selectedColor = c.crimson, modifier = Modifier.weight(1f))
         }
 
         // ---- Live Trending Solana Pools Header ----
@@ -296,7 +321,7 @@ fun XRayRadarScreen(
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(88.dp))
     }
 
     // ---- X-Ray Audit Bottom Sheet ----
@@ -560,7 +585,8 @@ fun XRayRadarScreen(
 private fun TrendingPoolCard(pool: TrendingPool, onInspect: () -> Unit, onAlert: () -> Unit) {
     val c = LocalSolTagColors.current
     val up = pool.priceChange24h >= 0
-    GlassCard(padding = 14.dp, modifier = Modifier.clickable { onInspect() }) {
+    val deltaColor = if (up) c.accent else c.crimson
+    GlassCard(padding = 12.dp, modifier = Modifier.clickable { onInspect() }) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -568,27 +594,26 @@ private fun TrendingPoolCard(pool: TrendingPool, onInspect: () -> Unit, onAlert:
                         pool.name,
                         color = c.textPrimary,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
+                        fontSize = 13.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     Spacer(Modifier.width(6.dp))
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(5.dp),
                         color = c.elevated,
-                        border = BorderStroke(0.5.dp, c.border),
                     ) {
                         Text(
                             pool.dex.uppercase(Locale.US),
-                            color = c.textSecondary,
-                            fontSize = 9.sp,
+                            color = c.textMuted,
+                            fontSize = 8.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
                         )
                     }
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     "Liq ${SolTagEngine.formatUsd(pool.liquidityUsd)}  •  Vol ${SolTagEngine.formatUsd(pool.volume24h)}",
                     color = c.textMuted,
@@ -596,28 +621,34 @@ private fun TrendingPoolCard(pool: TrendingPool, onInspect: () -> Unit, onAlert:
                     style = TextStyle(fontFeatureSettings = "tnum"),
                 )
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(6.dp))
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = deltaColor.copy(alpha = 0.12f),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Icon(
                         if (up) Icons.Filled.TrendingUp else Icons.Filled.TrendingDown,
                         contentDescription = null,
-                        tint = if (up) c.accent else c.crimson,
-                        modifier = Modifier.size(14.dp),
+                        tint = deltaColor,
+                        modifier = Modifier.size(12.dp),
                     )
-                    Spacer(Modifier.width(2.dp))
+                    Spacer(Modifier.width(3.dp))
                     Text(
                         "%+.1f%%".format(Locale.US, pool.priceChange24h),
-                        color = if (up) c.accent else c.crimson,
+                        color = deltaColor,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
+                        fontSize = 11.5.sp,
                         style = TextStyle(fontFeatureSettings = "tnum"),
                     )
                 }
-                Text("Inspect", color = c.textMuted, fontSize = 10.sp)
             }
-            Spacer(Modifier.width(4.dp))
-            IconButton(onClick = onAlert, modifier = Modifier.size(30.dp)) {
-                Icon(Icons.Filled.Notifications, contentDescription = "Alert", tint = c.textMuted, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(2.dp))
+            IconButton(onClick = onAlert, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Filled.Notifications, contentDescription = "Alert", tint = c.textMuted, modifier = Modifier.size(15.dp))
             }
         }
     }

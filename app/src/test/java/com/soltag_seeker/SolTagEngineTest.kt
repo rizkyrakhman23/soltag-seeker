@@ -74,9 +74,11 @@ class SolTagEngineTest {
     @Test
     fun cultureEngine_preventsDoubleTaxAndAllowsCustomTravelerTips() {
         assertTrue(RegionalCultureEngine.ALL_CURRENCIES.size >= 24)
-        // KWD has 3 decimals; IDR/JPY/KRW have 0 decimals
+        // KWD has 3 decimals; IDR/JPY/KRW have 0 decimals; micro-priced tokens (e.g. BONK) keep precision instead of rounding to 0!
         assertEquals("KD 12.500", RegionalCultureEngine.formatFiat(12.5, "KWD"))
         assertEquals("Rp 50.000", RegionalCultureEngine.formatFiat(50_000.0, "IDR"))
+        assertEquals("Rp 0.035", RegionalCultureEngine.formatFiat(0.035, "IDR"))
+        assertEquals("$1.00M", SolTagEngine.formatUsd(999_980.0))
 
         // Default breakdown = 0% extra tax (anti-double-tax!)
         val netReceipt = RegionalCultureEngine.computeBillBreakdown(baseAmount = 100_000.0, currencyCode = "IDR")

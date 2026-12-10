@@ -99,11 +99,11 @@ fun CoinGeckoAttributionPill(
                 onLongClick = onLongPress,
             ),
         shape = RoundedCornerShape(999.dp),
-        color = c.lime.copy(alpha = if (c.isDark) 0.12f else 0.14f),
-        border = BorderStroke(0.75.dp, c.lime.copy(alpha = 0.30f)),
+        color = c.lime.copy(alpha = if (c.isDark) 0.10f else 0.14f),
+        border = BorderStroke(0.5.dp, c.lime.copy(alpha = 0.28f)),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -112,13 +112,14 @@ fun CoinGeckoAttributionPill(
                     .clip(CircleShape)
                     .background(c.lime),
             )
-            Spacer(Modifier.width(5.dp))
+            Spacer(Modifier.width(4.dp))
             Text(
-                "Data by CoinGecko API",
+                "Data by CoinGecko",
                 color = c.lime,
-                fontSize = 10.sp,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
+                softWrap = false,
             )
         }
     }
@@ -167,17 +168,17 @@ fun LiveBadge(isLive: Boolean, compact: Boolean = false, modifier: Modifier = Mo
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    padding: Dp = 16.dp,
+    padding: Dp = 15.dp,
     content: @Composable () -> Unit,
 ) {
     val c = LocalSolTagColors.current
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .border(0.75.dp, c.border, RoundedCornerShape(22.dp)),
-        shape = RoundedCornerShape(22.dp),
+            .border(0.5.dp, c.border, RoundedCornerShape(18.dp)),
+        shape = RoundedCornerShape(18.dp),
         color = c.card,
-        shadowElevation = if (c.isDark) 0.dp else 2.dp,
+        shadowElevation = if (c.isDark) 0.dp else 1.5.dp,
     ) {
         Column(modifier = Modifier.padding(padding)) { content() }
     }
@@ -193,34 +194,44 @@ fun LuxurySegmentedControl(
     accentColor: Color? = null,
 ) {
     val c = LocalSolTagColors.current
-    val activeBg = accentColor ?: c.accent
-    val activeFg = if (accentColor == null) c.onAccent else if (c.isDark) Color(0xFF06080C) else Color.White
+    val activeBg = accentColor ?: if (c.isDark) c.elevated else c.card
+    val activeFg = when {
+        accentColor != null -> if (c.isDark) Color(0xFF06080C) else Color.White
+        else -> c.textPrimary
+    }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(c.surface)
-            .border(0.75.dp, c.border, RoundedCornerShape(16.dp))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .border(0.5.dp, c.border, RoundedCornerShape(12.dp))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         options.forEachIndexed { index, label ->
             val selected = index == selectedIndex
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(9.dp))
                     .background(if (selected) activeBg else Color.Transparent)
+                    .then(
+                        if (selected && accentColor == null) {
+                            Modifier.border(0.5.dp, c.border, RoundedCornerShape(9.dp))
+                        } else {
+                            Modifier
+                        },
+                    )
                     .clickable { onSelect(index) }
-                    .padding(vertical = 10.dp, horizontal = 8.dp),
+                    .padding(vertical = 8.dp, horizontal = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label,
-                    color = if (selected) activeFg else c.textSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) activeFg else c.textMuted,
+                    fontSize = 11.5.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -229,7 +240,7 @@ fun LuxurySegmentedControl(
     }
 }
 
-/** Monochrome pill chip — crisp in both Matte Obsidian Dark and Pearl Light Mode. */
+/** Sleek matte pill chip — borderless when inactive, subtle tinted hairline when selected. */
 @Composable
 fun LuxuryPillChip(
     label: String,
@@ -243,21 +254,19 @@ fun LuxuryPillChip(
     Surface(
         onClick = onClick,
         modifier = modifier,
-        shape = RoundedCornerShape(999.dp),
-        color = if (selected) tone.copy(alpha = if (c.isDark) 0.18f else 0.14f) else c.elevated,
-        border = BorderStroke(
-            width = if (selected) 1.dp else 0.75.dp,
-            color = if (selected) tone else c.border,
-        ),
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) tone.copy(alpha = if (c.isDark) 0.16f else 0.14f) else c.elevated,
+        border = if (selected) BorderStroke(0.75.dp, tone.copy(alpha = 0.7f)) else null,
     ) {
         Text(
             text = label,
             color = if (selected) tone else c.textSecondary,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
         )
     }
 }

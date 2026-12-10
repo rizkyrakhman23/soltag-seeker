@@ -1,6 +1,6 @@
 # SolTag — Every Price. Every Rail. One Tap.
 
-[![Download APK](https://img.shields.io/badge/Download_APK-SolTag_v3.1-14F195?style=for-the-badge)](https://github.com/rizkyrakhman23/soltag-seeker/releases/latest)
+[![Download APK](https://img.shields.io/badge/Download_APK-SolTag_v3.2-14F195?style=for-the-badge)](https://github.com/rizkyrakhman23/soltag-seeker/releases/latest)
 [![Live Proxy](https://img.shields.io/badge/Analyst_Proxy-LIVE_%2Fhealth-38BDF8?style=for-the-badge)](https://soltag-proxy.indo-otoai.workers.dev/health)
 [![Data by CoinGecko API](https://img.shields.io/badge/Data_by-CoinGecko_API-8DC63F?style=for-the-badge)](https://www.coingecko.com/en/api)
 [![Solana Mobile Seeker](https://img.shields.io/badge/Solana_Mobile-Seeker_Connect_0.2.0-9945FF?style=for-the-badge)](https://docs.solanamobile.com/)
@@ -8,7 +8,7 @@
 > **End-to-End Long-Tail Execution Guard for Real-World Solana Payments.**  
 > Native Android Kotlin + Jetpack Compose app scaffolded from **`npx solana-mobile@latest create -t kotlin-compose-minimal`** (`com.soltag_seeker`, **Seeker Connect 0.2.0 / MWA 2.0**) for **The "Long Tail" Hackathon (Superteam Earn × CoinGecko API — Track: Seeker Mobile Apps)**.
 
-- **Universal Installable APK (API 26–37 • ARM64 / ARMv7 / x86_64):** [Download Latest `SolTag-v3.1.apk`](https://github.com/rizkyrakhman23/soltag-seeker/releases/latest)
+- **Universal Installable APK (API 26–37 • ARM64 / ARMv7 / x86_64):** [Download Latest `SolTag-v3.2.apk`](https://github.com/rizkyrakhman23/soltag-seeker/releases/latest)
 - **Verified End-to-End Wallet Flow:** Tested live with Solana **Fake Wallet** on **both** a physical Android 11 ARM phone (*Infinix Hot 11 NFC*) and an Android 12 x86_64 emulator (*MuMu Player*).
 - **Zero API Keys in APK or Git:** All CoinGecko Analyst Pro endpoints route through our stateless Cloudflare Worker proxy ([`https://soltag-proxy.indo-otoai.workers.dev/health`](https://soltag-proxy.indo-otoai.workers.dev/health)) with automatic 4-second circuit-breaker fallback (`"keyExposedToClient": false`).
 - **Attribution:** **Data by CoinGecko API** — clickable attribution pill across every tab, Token X-Ray sheet, 4×2 Home-Screen Widget, and signed receipt.
@@ -35,7 +35,7 @@
 
 ## For Judges — Try SolTag in 30 Seconds
 
-Install [`SolTag-v3.1.apk`](https://github.com/rizkyrakhman23/soltag-seeker/releases/latest) alongside [Solana Fake Wallet](https://github.com/solana-mobile/mobile-wallet-adapter/releases) (or Phantom / Solflare / Seeker Seed Vault), then point the **TagLens** camera at any real Solana QR or neutral sample receipt below:
+Install [`SolTag-v3.2.apk`](https://github.com/rizkyrakhman23/soltag-seeker/releases/latest) alongside [Solana Fake Wallet](https://github.com/solana-mobile/mobile-wallet-adapter/releases) (or Phantom / Solflare / Seeker Seed Vault), then point the **TagLens** camera at any real Solana QR or neutral sample receipt below:
 
 1. **Scan Card #1 or #2 (`Solana Pay SOL` or `10 USDC SPL QR`):** Jumps directly to `Pay / QR`, auto-loads the scanned recipient + exact SPL token & amount via CoinGecko Onchain Pro + live **CoinGecko Spot vs Jupiter DEX** spread + **Active Execution Guard**.
 2. **Scan Card #3 or #4 (`JUP` or `NVDAx` Mainnet Mint):** Opens **CoinGecko Analyst X-Ray** (`GT Score`, `Holders`, `Top-10%`, `Mint/Freeze`, `24h OHLCV`) → tap **`Use in Pay / QR`** to execute a real **`SPL TransferChecked`** or generate a Long-Tail Solana Pay QR!

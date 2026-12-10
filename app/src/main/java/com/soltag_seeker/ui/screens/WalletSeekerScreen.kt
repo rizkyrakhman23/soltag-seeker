@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
@@ -58,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -275,14 +277,9 @@ fun WalletSeekerScreen(
             QuickCircleAction(Icons.Filled.Handshake, "Lend") { hardware.vibrateTick(); viewModel.selectTab(2) }
         }
 
-        // ---- Official Seeker Connect / Multi-Wallet MWA 2.0 CTA ----
+        // ---- Official Seeker Connect / Multi-Wallet MWA 2.0 CTA (No redundant duplicate text!) ----
         if (state.address == null) {
             SeekerConnectButton(onClick = onConnect, enabled = !state.isLoading)
-            Text(
-                "Works with Seeker Seed Vault, Phantom, Solflare, Backpack & Fake Wallet (MWA 2.0).",
-                color = c.textMuted,
-                fontSize = 11.sp,
-            )
         } else {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
@@ -329,12 +326,12 @@ fun WalletSeekerScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            if (state.balanceHidden) "•••••• • CoinGecko Onchain Pro"
-                            else if (state.splHoldingsLoading) "Scanning RPC & batch pricing via CoinGecko…"
-                            else if (totalSplFiat > 0.0) "SPL Total ${SolTagEngine.formatFiat(totalSplFiat, state.activeFiat)} • Live CoinGecko"
-                            else "RPC getTokenAccountsByOwner + CoinGecko batch",
+                            if (state.balanceHidden) "•••••• • CoinGecko Live"
+                            else if (state.splHoldingsLoading) "Scanning live Solana holdings…"
+                            else if (totalSplFiat > 0.0) "SPL Total ${SolTagEngine.formatFiat(totalSplFiat, state.activeFiat)} • Live"
+                            else "Live SPL holdings • CoinGecko valuation",
                             color = if (totalSplFiat > 0.0) c.accent else c.textMuted,
-                            fontSize = 10.sp,
+                            fontSize = 10.5.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -432,42 +429,69 @@ fun WalletSeekerScreen(
             Spacer(Modifier.height(10.dp))
             HorizontalDivider(color = c.divider, thickness = 0.5.dp)
             Spacer(Modifier.height(8.dp))
+            // Sleek Single-Line Watch Bar (Zero height collision with button!)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(modifier = Modifier.weight(1f)) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        OutlinedTextField(
-                            value = watchInput,
-                            onValueChange = { watchInput = it.trim() },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("Watch any Solana address (read-only)", fontSize = 11.sp) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = c.accent,
-                                unfocusedBorderColor = c.border,
-                            ),
-                        )
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .border(0.5.dp, c.border, RoundedCornerShape(10.dp)),
+                    shape = RoundedCornerShape(10.dp),
+                    color = c.surface,
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (watchInput.isEmpty()) {
+                            Text(
+                                "Paste Solana address…",
+                                color = c.textMuted,
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            BasicTextField(
+                                value = watchInput,
+                                onValueChange = { watchInput = it.trim() },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                textStyle = TextStyle(color = c.textPrimary, fontSize = 11.5.sp),
+                                cursorBrush = SolidColor(c.accent),
+                            )
+                        }
                     }
                 }
-                Button(
+                Surface(
                     onClick = {
                         hardware.vibrateTick()
                         val target = watchInput.ifBlank { "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY" }
                         watchInput = target
                         viewModel.inspectMainnetPortfolioAddress(target)
                     },
+                    modifier = Modifier.height(40.dp),
                     shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = c.elevated, contentColor = c.accent),
+                    color = c.accent.copy(alpha = 0.14f),
+                    border = BorderStroke(0.5.dp, c.accent.copy(alpha = 0.45f)),
                 ) {
-                    Text(
-                        if (watchInput.isBlank()) "Mainnet" else "Scan",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Box(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (watchInput.isBlank()) "Mainnet" else "Scan",
+                            color = c.accent,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -606,7 +630,7 @@ fun WalletSeekerScreen(
                 Icon(Icons.Filled.Widgets, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    "4x2 Home Widget: long-press home screen → Widgets → SolTag",
+                    "4x2 Home Widget: Long-press home > Widgets > SolTag",
                     color = c.textSecondary,
                     fontSize = 11.sp,
                 )
@@ -637,7 +661,7 @@ fun WalletSeekerScreen(
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(88.dp))
     }
 }
 
@@ -842,7 +866,7 @@ private fun TransactionHistoryRow(
                     )
                 }
                 if (rec.isOnChainTx && !rec.signature.isNullOrBlank()) {
-                    Text("Solscan ↗", color = c.accent, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Solscan >", color = c.accent, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

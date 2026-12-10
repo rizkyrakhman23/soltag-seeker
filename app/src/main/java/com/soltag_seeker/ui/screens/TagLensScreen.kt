@@ -78,6 +78,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
@@ -202,24 +203,20 @@ fun TagLensScreen(
             .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // ---- Minimalist Header + 1-Tap Currency Pill ----
+        // ---- Minimalist 1-Line Header + Currency Pill ----
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(strings.lensTitle, style = MaterialTheme.typography.titleMedium, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "${activeProfile.flag} ${activeProfile.code} • ${state.cultureSourceLabel}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.textSecondary,
+                    strings.lensTitle,
+                    color = c.textPrimary,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable {
-                        hardware.vibrateTick()
-                        currencySheetOpen = true
-                    },
                 )
             }
             Spacer(Modifier.width(8.dp))
@@ -229,16 +226,16 @@ fun TagLensScreen(
                     currencySheetOpen = true
                 },
                 shape = RoundedCornerShape(999.dp),
-                color = c.elevated,
-                border = BorderStroke(0.75.dp, c.border),
+                color = c.card,
+                border = BorderStroke(0.5.dp, c.border),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("${activeProfile.flag} ${activeProfile.code}", color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${activeProfile.flag} ${activeProfile.code}", color = c.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.width(2.dp))
-                    Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(15.dp))
+                    Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -317,58 +314,119 @@ fun TagLensScreen(
                 )
             }
         } else {
-            // Sleek Matte Launch Dock (Camera + Price Screenshot OCR)
-            GlassCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Optical Lens", color = c.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Spacer(Modifier.height(2.dp))
-                        Text("Receipts, price tags, Solana Pay QR, token mints & price screenshots.", color = c.textSecondary, fontSize = 12.sp)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    LiveBadge(state.market?.isLive == true, compact = true)
+            // ---- Unified Hero Optical Viewfinder Frame (Replaces 2 repetitive boxes + dead space!) ----
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(c.card, c.surface),
+                        ),
+                    )
+                    .border(0.5.dp, c.border, RoundedCornerShape(20.dp)),
+            ) {
+                // Precision L-Bracket corner reticles framing the hero optical card
+                Canvas(modifier = Modifier.matchParentSize().padding(12.dp)) {
+                    val len = 18.dp.toPx()
+                    val stroke = 1.8.dp.toPx()
+                    val col = c.accent.copy(alpha = 0.45f)
+                    val w = size.width
+                    val h = size.height
+                    drawLine(col, Offset(0f, len), Offset(0f, 0f), stroke, StrokeCap.Round)
+                    drawLine(col, Offset(0f, 0f), Offset(len, 0f), stroke, StrokeCap.Round)
+                    drawLine(col, Offset(w - len, 0f), Offset(w, 0f), stroke, StrokeCap.Round)
+                    drawLine(col, Offset(w, 0f), Offset(w, len), stroke, StrokeCap.Round)
+                    drawLine(col, Offset(0f, h - len), Offset(0f, h), stroke, StrokeCap.Round)
+                    drawLine(col, Offset(0f, h), Offset(len, h), stroke, StrokeCap.Round)
+                    drawLine(col, Offset(w - len, h), Offset(w, h), stroke, StrokeCap.Round)
+                    drawLine(col, Offset(w, h - len), Offset(w, h), stroke, StrokeCap.Round)
                 }
-                Spacer(Modifier.height(14.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = {
-                            hardware.vibrateTick()
-                            if (hasCameraPermission) {
-                                if (state.ocrLocked) viewModel.toggleOcrLock()
-                                cameraOpen = true
-                            } else {
-                                permissionLauncher.launch(Manifest.permission.CAMERA)
-                            }
-                        },
-                        modifier = Modifier.weight(1f).height(46.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
-                        shape = RoundedCornerShape(14.dp),
+
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(strings.scanAction, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                        Text(
+                            state.cultureSourceLabel.uppercase(Locale.US),
+                            color = c.textMuted,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.9.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        LiveBadge(state.market?.isLive == true, compact = true)
                     }
+                    Spacer(Modifier.height(18.dp))
                     Surface(
-                        onClick = {
-                            hardware.vibrateTick()
-                            screenshotPickerLauncher.launch("image/*")
-                        },
-                        modifier = Modifier.weight(1f).height(46.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        color = c.elevated,
-                        border = BorderStroke(0.75.dp, c.border),
+                        shape = RoundedCornerShape(16.dp),
+                        color = c.accent.copy(alpha = 0.12f),
+                        border = BorderStroke(0.5.dp, c.accent.copy(alpha = 0.3f)),
+                        modifier = Modifier.size(52.dp),
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.QrCodeScanner, contentDescription = null, tint = c.accent, modifier = Modifier.size(26.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Optical Price & QR Lens",
+                        color = c.textPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Receipts, price tags, Solana Pay QR & Long-Tail mints",
+                        color = c.textSecondary,
+                        fontSize = 11.5.sp,
+                        maxLines = 2,
+                    )
+                    Spacer(Modifier.height(18.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = {
+                                hardware.vibrateTick()
+                                if (hasCameraPermission) {
+                                    if (state.ocrLocked) viewModel.toggleOcrLock()
+                                    cameraOpen = true
+                                } else {
+                                    permissionLauncher.launch(Manifest.permission.CAMERA)
+                                }
+                            },
+                            modifier = Modifier.weight(1f).height(44.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
+                            shape = RoundedCornerShape(12.dp),
                         ) {
-                            Icon(Icons.Filled.Image, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(17.dp))
+                            Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(strings.pickScreenshot, color = c.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(strings.scanAction, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                        }
+                        Surface(
+                            onClick = {
+                                hardware.vibrateTick()
+                                screenshotPickerLauncher.launch("image/*")
+                            },
+                            modifier = Modifier.weight(1f).height(44.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            color = c.elevated,
+                            border = BorderStroke(0.5.dp, c.border),
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Filled.Image, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(strings.pickScreenshot, color = c.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
                 }
@@ -407,7 +465,7 @@ fun TagLensScreen(
                             color = c.accent,
                         ) {
                             Text(
-                                "Pay →",
+                                "Pay",
                                 color = c.onAccent,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
@@ -422,14 +480,74 @@ fun TagLensScreen(
             }
         }
 
-        // ---- Live CoinGecko Purchasing Power Ledger ----
-        GlassCard {
-            if (tag == null) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(strings.readyToScanTitle, color = c.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                    Text(strings.readyToScanHint, color = c.textSecondary, fontSize = 12.sp, lineHeight = 18.sp)
+        // ---- Dynamic Section: Live Spot Pulse Grid (Idle) OR Scanned Purchasing Power Ledger ----
+        if (tag == null) {
+            val solQuote = state.market?.quote("SOL")
+            val usdcQuote = state.market?.quote("USDC")
+            val nvdaQuote = state.market?.quote("NVDAx")
+            val jupQuote = state.market?.quote("JUP")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "LIVE SPOT PULSE (${activeProfile.code})",
+                        color = c.textMuted,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                    )
+                    Text(
+                        "Shake for Reality Check",
+                        color = c.textMuted,
+                        fontSize = 10.sp,
+                        modifier = Modifier.clickable {
+                            hardware.vibrateTick()
+                            longTailSheetOpen = true
+                        },
+                    )
                 }
-            } else {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SpotPulseTile(
+                        symbol = "SOL",
+                        subtitle = "Solana",
+                        priceLabel = solQuote?.let { SolTagEngine.formatFiat(it.priceIn(activeCode), activeCode) } ?: "—",
+                        change24h = solQuote?.change24hUsd,
+                        onClick = { hardware.vibrateTick(); viewModel.selectTab(1) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    SpotPulseTile(
+                        symbol = "USDC",
+                        subtitle = "Digital Dollar",
+                        priceLabel = usdcQuote?.let { SolTagEngine.formatFiat(it.priceIn(activeCode), activeCode) } ?: "—",
+                        change24h = usdcQuote?.change24hUsd,
+                        onClick = { hardware.vibrateTick(); viewModel.selectTab(1) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SpotPulseTile(
+                        symbol = "NVDAx",
+                        subtitle = "NVIDIA RWA",
+                        priceLabel = nvdaQuote?.let { SolTagEngine.formatFiat(it.priceIn(activeCode), activeCode) } ?: "—",
+                        change24h = nvdaQuote?.change24hUsd,
+                        onClick = { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.NVDAX_MINT, switchToXRayTab = true) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    SpotPulseTile(
+                        symbol = "JUP",
+                        subtitle = "Jupiter",
+                        priceLabel = jupQuote?.let { SolTagEngine.formatFiat(it.priceIn(activeCode), activeCode) } ?: "—",
+                        change24h = jupQuote?.change24hUsd,
+                        onClick = { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.JUP_MINT, switchToXRayTab = true) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        } else {
+            GlassCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -580,23 +698,47 @@ fun TagLensScreen(
             }
         }
 
-        // ---- Primary CTA ----
-        Button(
-            onClick = {
-                hardware.vibrateSuccess()
-                cameraOpen = false
-                torchOn = false
-                viewModel.sendCurrentTagToSplitPay()
-            },
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
-            shape = RoundedCornerShape(16.dp),
-        ) {
-            Text(strings.sendToSplitCta, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.width(6.dp))
-            Icon(Icons.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(17.dp))
+        // ---- Secondary / Primary Action CTA ----
+        if (tag != null) {
+            Button(
+                onClick = {
+                    hardware.vibrateSuccess()
+                    cameraOpen = false
+                    torchOn = false
+                    viewModel.sendCurrentTagToSplitPay()
+                },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text(strings.sendToSplitCta, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.width(6.dp))
+                Icon(Icons.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
+        } else {
+            Surface(
+                onClick = {
+                    hardware.vibrateTick()
+                    cameraOpen = false
+                    torchOn = false
+                    viewModel.sendCurrentTagToSplitPay()
+                },
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = c.card,
+                border = BorderStroke(0.5.dp, c.border),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(strings.sendToSplitCta, color = c.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = c.accent, modifier = Modifier.size(16.dp))
+                }
+            }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(88.dp))
     }
 
     if (currencySheetOpen) {
@@ -717,6 +859,58 @@ fun TagLensScreen(
                     Spacer(Modifier.width(8.dp))
                     Text("Share Long Tail Card (1080×1350)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpotPulseTile(
+    symbol: String,
+    subtitle: String,
+    priceLabel: String,
+    change24h: Double?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = LocalSolTagColors.current
+    val chg = change24h ?: 0.0
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = c.card,
+        border = BorderStroke(0.5.dp, c.border),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(symbol, color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                if (change24h != null) {
+                    Text(
+                        "%+.1f%%".format(Locale.US, chg),
+                        color = if (chg >= 0.0) c.accent else c.crimson,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                    )
+                }
+            }
+            Text(subtitle, color = c.textMuted, fontSize = 10.sp, maxLines = 1)
+            Spacer(Modifier.height(6.dp))
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Text(
+                    priceLabel,
+                    color = c.textPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                )
             }
         }
     }

@@ -46,12 +46,12 @@ data class SolTagColors(
 
 val DarkSolTagColors = SolTagColors(
     isDark = true,
-    bg = Color(0xFF06080C),
-    surface = Color(0xFF0A0E15),
-    card = Color(0xFF101520),
-    elevated = Color(0xFF161D2B),
-    border = Color(0x1AFFFFFF),
-    divider = Color(0x10FFFFFF),
+    bg = Color(0xFF07090D),
+    surface = Color(0xFF0D1118),
+    card = Color(0xFF121722),
+    elevated = Color(0xFF1A2130),
+    border = Color(0x14FFFFFF),
+    divider = Color(0x0EFFFFFF),
     textPrimary = Color(0xFFF8FAFC),
     textSecondary = Color(0xFF94A3B8),
     textMuted = Color(0xFF64748B),

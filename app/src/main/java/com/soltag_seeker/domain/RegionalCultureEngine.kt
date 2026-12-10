@@ -352,6 +352,13 @@ object RegionalCultureEngine {
     fun formatFiat(amount: Double, currencyCode: String): String {
         val p = profileFor(currencyCode)
         val safe = amount.coerceAtLeast(0.0)
+        // Preserve significant precision for micro-priced Long-Tail tokens (e.g. BONK in IDR/USD) instead of rounding to 0!
+        if (safe > 0.0 && safe < 0.01) {
+            return "${p.symbol}${"%.6f".format(Locale.US, safe).trimEnd('0').trimEnd('.')}"
+        }
+        if (safe > 0.0 && safe < 1.0 && p.decimals == 0) {
+            return "${p.symbol}${"%.3f".format(Locale.US, safe).trimEnd('0').trimEnd('.')}"
+        }
         return when (p.decimals) {
             0 -> {
                 val formatted = "%,.0f".format(Locale.US, safe)

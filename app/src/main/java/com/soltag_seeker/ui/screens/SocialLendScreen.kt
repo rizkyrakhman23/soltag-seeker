@@ -260,66 +260,66 @@ fun SocialLendScreen(
             }
 
             Spacer(Modifier.height(10.dp))
+            // Equal-width Interest Presets (Never clipped on 360dp!)
             Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 listOf("0" to "0% Free", "2" to "2%", "5" to "5%", "10" to "10%").forEach { (valStr, lbl) ->
                     LuxuryPillChip(
                         label = lbl,
                         selected = interestInput == valStr,
                         onClick = { hardware.vibrateTick(); interestInput = valStr },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                SocialLoanEngine.ScheduleType.entries.forEach { sched ->
-                    LuxuryPillChip(
-                        label = sched.label,
-                        selected = scheduleType == sched,
-                        onClick = { hardware.vibrateTick(); scheduleType = sched },
-                    )
-                }
-            }
+            // Clean Segmented Schedule Switcher (replaces floating bubble row!)
+            Spacer(Modifier.height(10.dp))
+            LuxurySegmentedControl(
+                options = listOf("Monthly", "Weekly", "Flexible"),
+                selectedIndex = when (scheduleType) {
+                    SocialLoanEngine.ScheduleType.MONTHLY -> 0
+                    SocialLoanEngine.ScheduleType.WEEKLY -> 1
+                    SocialLoanEngine.ScheduleType.FLEXIBLE -> 2
+                },
+                onSelect = { idx ->
+                    hardware.vibrateTick()
+                    scheduleType = when (idx) {
+                        0 -> SocialLoanEngine.ScheduleType.MONTHLY
+                        1 -> SocialLoanEngine.ScheduleType.WEEKLY
+                        else -> SocialLoanEngine.ScheduleType.FLEXIBLE
+                    }
+                },
+            )
 
+            // Equal-Width Installment Grid (1x..12x — zero clipping on 360dp!)
             Spacer(Modifier.height(8.dp))
             Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 listOf(1, 2, 3, 4, 6, 12).forEach { n ->
                     LuxuryPillChip(
                         label = "${n}x",
                         selected = installmentCount == n,
                         onClick = { hardware.vibrateTick(); installmentCount = n },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
 
-            // CoinGecko Oracle Settlement Mode (Fiat-Pegged vs Fixed Entry SOL)
+            // Clean Segmented CoinGecko Oracle Settlement Mode
             Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                LuxuryPillChip(
-                    label = "CoinGecko Fiat-Peg",
-                    selected = fiatPeggedOracle,
-                    selectedColor = c.accent,
-                    onClick = { hardware.vibrateTick(); fiatPeggedOracle = true },
-                )
-                LuxuryPillChip(
-                    label = "Fixed Entry SOL",
-                    selected = !fiatPeggedOracle,
-                    selectedColor = c.cyan,
-                    onClick = { hardware.vibrateTick(); fiatPeggedOracle = false },
-                )
-            }
+            LuxurySegmentedControl(
+                options = listOf("CoinGecko Fiat-Peg", "Fixed Entry SOL"),
+                selectedIndex = if (fiatPeggedOracle) 0 else 1,
+                onSelect = { idx ->
+                    hardware.vibrateTick()
+                    fiatPeggedOracle = idx == 0
+                },
+            )
 
             // Spacious 2-Column Terms Summary (ZERO overlapping or wrapped values!)
             Spacer(Modifier.height(12.dp))
@@ -483,7 +483,7 @@ fun SocialLendScreen(
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(88.dp))
     }
 }
 
