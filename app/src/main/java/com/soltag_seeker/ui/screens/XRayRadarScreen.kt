@@ -246,11 +246,11 @@ fun XRayRadarScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            LuxuryPillChip("JUP", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.JUP_MINT) }, modifier = Modifier.weight(1f))
-            LuxuryPillChip("SKR", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.SKR_MINT) }, selectedColor = c.purple, modifier = Modifier.weight(1f))
-            LuxuryPillChip("NVDAx", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.NVDAX_MINT) }, modifier = Modifier.weight(1.15f))
-            LuxuryPillChip("TSLAx", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.TSLAX_MINT) }, modifier = Modifier.weight(1.15f))
-            LuxuryPillChip("Risk", false, { hardware.vibrateTick(); viewModel.showRugTrapDemo() }, selectedColor = c.crimson, modifier = Modifier.weight(1f))
+            LuxuryPillChip("JUP", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.JUP_MINT) }, modifier = Modifier.weight(0.85f))
+            LuxuryPillChip("SKR", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.SKR_MINT) }, selectedColor = c.purple, modifier = Modifier.weight(0.85f))
+            LuxuryPillChip("NVDAx", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.NVDAX_MINT) }, modifier = Modifier.weight(1.25f))
+            LuxuryPillChip("TSLAx", false, { hardware.vibrateTick(); viewModel.auditMint(SolTagEngine.TSLAX_MINT) }, modifier = Modifier.weight(1.25f))
+            LuxuryPillChip("Risk", false, { hardware.vibrateTick(); viewModel.showRugTrapDemo() }, selectedColor = c.crimson, modifier = Modifier.weight(0.9f))
         }
 
         // ---- Live Trending Solana Pools Header ----

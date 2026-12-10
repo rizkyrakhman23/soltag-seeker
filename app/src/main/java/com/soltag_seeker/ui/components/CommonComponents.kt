@@ -103,12 +103,12 @@ fun CoinGeckoAttributionPill(
         border = BorderStroke(0.5.dp, c.lime.copy(alpha = 0.28f)),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(5.dp)
+                    .size(4.5.dp)
                     .clip(CircleShape)
                     .background(c.lime),
             )
@@ -116,7 +116,7 @@ fun CoinGeckoAttributionPill(
             Text(
                 "Data by CoinGecko",
                 color = c.lime,
-                fontSize = 9.5.sp,
+                fontSize = 9.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 softWrap = false,
@@ -266,7 +266,7 @@ fun LuxuryPillChip(
             maxLines = 1,
             softWrap = false,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
         )
     }
 }

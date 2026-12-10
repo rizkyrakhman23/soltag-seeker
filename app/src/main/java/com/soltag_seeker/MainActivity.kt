@@ -204,33 +204,33 @@ class MainActivity : ComponentActivity() {
                                 .navigationBarsPadding()
                                 .imePadding(),
                         ) {
-                            // ---- Single Sleek Top Bar (Brand + Wallet Pill + CoinGecko Pill + Settings — Zero Truncation!) ----
+                            // ---- Single Sleek Top Bar (Exact 360dp fit: Brand + Wallet Pill + CoinGecko Pill + Settings Gear!) ----
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 ) {
-                                    SolTagBrandMark(size = 26.dp)
+                                    SolTagBrandMark(size = 24.dp)
                                     Text(
                                         "SolTag",
-                                        fontSize = 16.sp,
+                                        fontSize = 15.sp,
                                         color = c.textPrimary,
                                         fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.1.sp,
+                                        letterSpacing = 0.sp,
                                         maxLines = 1,
+                                        softWrap = false,
                                     )
                                 }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 ) {
-                                    // Compact Wallet Status Pill (replaces bulky 2nd row!)
                                     Surface(
                                         onClick = {
                                             hardware.vibrateTick()
@@ -245,14 +245,14 @@ class MainActivity : ComponentActivity() {
                                         ),
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(5.dp)
+                                                    .size(4.5.dp)
                                                     .clip(CircleShape)
-                                                    .background(if (state.address != null) c.accent else c.accent),
+                                                    .background(c.accent),
                                             )
                                             Spacer(Modifier.width(4.dp))
                                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -263,7 +263,7 @@ class MainActivity : ComponentActivity() {
                                                         else -> "${"%.2f".format(Locale.US, state.solBalance ?: 0.0)} SOL"
                                                     },
                                                     color = if (state.address != null) c.textPrimary else c.accent,
-                                                    fontSize = 10.sp,
+                                                    fontSize = 9.5.sp,
                                                     fontWeight = FontWeight.SemiBold,
                                                     maxLines = 1,
                                                     softWrap = false,
@@ -283,7 +283,7 @@ class MainActivity : ComponentActivity() {
                                             hardware.vibrateTick()
                                             settingsOpen = true
                                         },
-                                        modifier = Modifier.size(30.dp),
+                                        modifier = Modifier.size(28.dp),
                                     ) {
                                         Icon(
                                             Icons.Filled.Settings,

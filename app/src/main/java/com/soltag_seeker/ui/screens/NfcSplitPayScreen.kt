@@ -16,7 +16,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -69,11 +68,18 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -150,8 +156,8 @@ fun NfcSplitPayScreen(
     val profile = remember(state.activeFiat) { RegionalCultureEngine.profileFor(state.activeFiat) }
 
     LaunchedEffect(state.activeFiatAmount, state.activeFiat) {
-        val currentNum = amountInput.toDoubleOrNull()
-        if (currentNum == null || currentNum != state.activeFiatAmount) {
+        val currentNum = amountInput.toDoubleOrNull() ?: 0.0
+        if (currentNum != state.activeFiatAmount && !(amountInput.isEmpty() && state.activeFiatAmount == 0.0)) {
             amountInput = formatRawNumber(state.activeFiatAmount, state.activeFiat)
         }
     }
@@ -371,53 +377,51 @@ fun NfcSplitPayScreen(
 
             Spacer(Modifier.height(10.dp))
 
-            // Dead-Centered Hero Amount Editor (IntrinsicSize.Min eliminates left-aligned drift!)
+            // Dead-Centered Full-Width Hero Amount Editor (PrefixVisualTransformation = ZERO clipping & ZERO cursor jump!)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                val prefixStr = "${profile.symbol.trim()} "
+                val prefixTransformation = remember(prefixStr, c.textSecondary) {
+                    CurrencyPrefixTransformation(prefixStr, c.textSecondary)
+                }
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
+                    BasicTextField(
+                        value = amountInput,
+                        onValueChange = { raw ->
+                            if (raw.all { it.isDigit() || it == '.' } && raw.count { it == '.' } <= 1 && raw.length <= 12) {
+                                amountInput = raw
+                                viewModel.updatePayFiat(state.activeFiat, raw.toDoubleOrNull() ?: 0.0)
+                            }
+                        },
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            profile.symbol.trim(),
-                            color = c.textSecondary,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        BasicTextField(
-                            value = amountInput,
-                            onValueChange = { raw ->
-                                if (raw.all { it.isDigit() || it == '.' } && raw.length <= 12) {
-                                    amountInput = raw
-                                    raw.toDoubleOrNull()?.let { viewModel.updatePayFiat(state.activeFiat, it) }
+                        visualTransformation = prefixTransformation,
+                        textStyle = TextStyle(
+                            color = c.textPrimary,
+                            fontSize = 34.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        cursorBrush = SolidColor(c.accent),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        decorationBox = { inner ->
+                            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                inner()
+                                if (amountInput.isEmpty()) {
+                                    Text(
+                                        "${prefixStr}0",
+                                        color = c.textMuted.copy(alpha = 0.45f),
+                                        fontSize = 34.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center,
+                                    )
                                 }
-                            },
-                            singleLine = true,
-                            modifier = Modifier.width(IntrinsicSize.Min),
-                            textStyle = TextStyle(
-                                color = c.textPrimary,
-                                fontSize = 34.sp,
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            cursorBrush = SolidColor(c.accent),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            decorationBox = { inner ->
-                                Box(contentAlignment = Alignment.Center) {
-                                    if (amountInput.isEmpty()) {
-                                        Text("0", color = c.textMuted, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                    inner()
-                                }
-                            },
-                        )
-                    }
+                            }
+                        },
+                    )
                     Spacer(Modifier.height(2.dp))
                     Text(
                         if (perPersonCrypto != null) {
@@ -443,7 +447,7 @@ fun NfcSplitPayScreen(
 
             Spacer(Modifier.height(10.dp))
 
-            // Crisp Equal-Width Token Selector Row (Zero right-edge clipping on 360dp!)
+            // Smart Proportional Token Selector Row (NVDAx gets wider share -> ZERO right-edge clip on 360dp!)
             val baseTokens = listOf("SOL", "USDC", "JUP", "BONK", "NVDAx")
             val hasCustomLt = customLt != null && customLt.symbol !in baseTokens
             val tokenChoices = if (hasCustomLt) listOf(customLt!!.symbol) + baseTokens else baseTokens
@@ -457,12 +461,17 @@ fun NfcSplitPayScreen(
             ) {
                 tokenChoices.forEach { sym ->
                     val isLongTailChip = customLt != null && sym == customLt.symbol
+                    val chipWeight = when (sym) {
+                        "SOL", "JUP" -> 0.85f
+                        "NVDAx" -> 1.3f
+                        else -> 1.0f
+                    }
                     LuxuryPillChip(
                         label = if (isLongTailChip) "$sym ★" else sym,
                         selected = token == sym,
                         selectedColor = if (isLongTailChip) c.purple else c.accent,
                         onClick = { hardware.vibrateTick(); token = sym },
-                        modifier = if (!hasCustomLt) Modifier.weight(1f) else Modifier,
+                        modifier = if (!hasCustomLt) Modifier.weight(chipWeight) else Modifier,
                     )
                 }
             }
@@ -1294,6 +1303,29 @@ fun NfcSplitPayScreen(
             },
             onDismiss = { currencySheetOpen = false },
         )
+    }
+}
+
+private class CurrencyPrefixTransformation(
+    private val prefix: String,
+    private val prefixColor: Color,
+) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        if (text.text.isEmpty()) {
+            return TransformedText(AnnotatedString(""), OffsetMapping.Identity)
+        }
+        val styled = buildAnnotatedString {
+            withStyle(SpanStyle(color = prefixColor, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)) {
+                append(prefix)
+            }
+            append(text.text)
+        }
+        val offsetMapping = object : OffsetMapping {
+            override fun originalToTransformed(offset: Int): Int = offset + prefix.length
+            override fun transformedToOriginal(offset: Int): Int =
+                (offset - prefix.length).coerceIn(0, text.text.length)
+        }
+        return TransformedText(styled, offsetMapping)
     }
 }
 
