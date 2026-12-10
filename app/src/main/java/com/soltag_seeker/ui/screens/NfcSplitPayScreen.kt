@@ -186,6 +186,7 @@ fun NfcSplitPayScreen(
     val fiatPrices = state.market?.pricesInFiat(state.activeFiat) ?: emptyMap()
     val fiatPerUsd = state.market?.fiatPerUsd(state.activeFiat) ?: profile.fallbackPerUsd
     val customLt = state.activeLongTailToken
+    val jq = state.jupiterQuote
     var riskOverrideConfirmed by remember(customLt?.mint, token) { mutableStateOf(false) }
     LaunchedEffect(customLt?.mint) {
         if (customLt != null) token = customLt.symbol
@@ -480,7 +481,6 @@ fun NfcSplitPayScreen(
             }
 
             // ---- Live CoinGecko Spot vs Jupiter DEX Execution Quote (Real On-Chain Liquidity Check) ----
-            val jq = state.jupiterQuote
             if (state.jupiterQuoteLoading || (jq != null && jq.inputMint == activeQuoteMint)) {
                 Spacer(Modifier.height(8.dp))
                 val warn = jq?.isThinLiquidityWarning == true

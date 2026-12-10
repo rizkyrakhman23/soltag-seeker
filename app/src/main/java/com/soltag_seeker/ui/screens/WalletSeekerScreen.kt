@@ -437,19 +437,21 @@ fun WalletSeekerScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    OutlinedTextField(
-                        value = watchInput,
-                        onValueChange = { watchInput = it.trim() },
-                        modifier = Modifier.weight(1f),
-                        placeholder = { Text("Watch any Solana address (read-only)", fontSize = 11.sp) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = c.accent,
-                            unfocusedBorderColor = c.border,
-                        ),
-                    )
+                Box(modifier = Modifier.weight(1f)) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        OutlinedTextField(
+                            value = watchInput,
+                            onValueChange = { watchInput = it.trim() },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text("Watch any Solana address (read-only)", fontSize = 11.sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = c.accent,
+                                unfocusedBorderColor = c.border,
+                            ),
+                        )
+                    }
                 }
                 Button(
                     onClick = {
