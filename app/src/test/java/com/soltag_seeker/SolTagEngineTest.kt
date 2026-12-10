@@ -512,6 +512,48 @@ class SolTagEngineTest {
         assertEquals("Tokyo Ramen", parsed.label)
     }
 
+    // ------------------------------------------------------------------
+    // 16) Live Jupiter DEX Quote vs CoinGecko Spot Spread & Thin-Liquidity Warning
+    // ------------------------------------------------------------------
+    @Test
+    fun jupiterQuote_parsesRealDexOutputSpreadAndThinLiquidityWarning() {
+        val liquidJson = """
+            {
+              "outAmount": "6089240",
+              "priceImpactPct": "0.0004",
+              "routePlan": [
+                {"swapInfo": {"label": "Orca Whirlpool"}},
+                {"swapInfo": {"label": "Raydium CLMM"}}
+              ]
+            }
+        """.trimIndent()
+        val okQuote = com.soltag_seeker.data.JupiterQuoteClient.parseQuoteJson(
+            body = liquidJson,
+            inputMint = SolTagEngine.WRAPPED_SOL_MINT,
+            coingeckoFairUsd = 6.08,
+        )
+        assertNotNull(okQuote)
+        assertEquals(6.08924, okQuote!!.outUsdcAmount, 0.0001)
+        assertEquals("Orca Whirlpool → Raydium CLMM", okQuote.routeDexLabel)
+        assertFalse(okQuote.isThinLiquidityWarning)
+
+        val thinJson = """
+            {
+              "outAmount": "9200000",
+              "priceImpactPct": "0.048",
+              "routePlan": [{"swapInfo": {"label": "Meteora"}}]
+            }
+        """.trimIndent()
+        val thinQuote = com.soltag_seeker.data.JupiterQuoteClient.parseQuoteJson(
+            body = thinJson,
+            inputMint = SolTagEngine.SKR_MINT,
+            coingeckoFairUsd = 10.0,
+        )
+        assertNotNull(thinQuote)
+        assertTrue(thinQuote!!.isThinLiquidityWarning)
+        assertTrue(thinQuote.priceImpactPct >= 4.0)
+    }
+
     private fun hexToBytes(hex: String): ByteArray =
         ByteArray(hex.length / 2) { i -> hex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
 }

@@ -14,6 +14,8 @@ import com.solanamobile.seekerconnect.android.MwaSeekerLink
 import com.solanamobile.seekerconnect.android.SharedPreferencesAuthorizationCache
 import com.solanamobile.seekerconnect.compose.SeekerConnectDialogState
 import com.soltag_seeker.data.CoinGeckoRepository
+import com.soltag_seeker.data.JupiterQuoteClient
+import com.soltag_seeker.data.JupiterQuoteResult
 import com.soltag_seeker.data.LoanStorageRepository
 import com.soltag_seeker.data.MarketSnapshot
 import com.soltag_seeker.data.MintAuthorityInfo
@@ -56,6 +58,7 @@ data class ActiveLongTailToken(
     val liquidityUsd: Double,
     val safetyScore: Int,
     val verdict: SolTagEngine.SafetyVerdict,
+    val decimals: Int = 6,
 )
 
 data class SolTagUiState(
@@ -110,6 +113,9 @@ data class SolTagUiState(
     val scannedPayRecipient: String? = null,
     val scannedPayLabel: String? = null,
     val activeLongTailToken: ActiveLongTailToken? = null,
+    // Live Jupiter DEX Quote vs CoinGecko Spot Spread Verification
+    val jupiterQuote: JupiterQuoteResult? = null,
+    val jupiterQuoteLoading: Boolean = false,
     // Tab 3 (index 2): P2P Social Lending & Installments (Persisted On-Device Ledger)
     val loans: List<SocialLoanEngine.LoanAgreement> = emptyList(),
     val pendingScannedLoanQr: SocialLoanEngine.ParsedLoanQr? = null,
@@ -135,6 +141,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val loanStorage = LoanStorageRepository(application)
     private val txHistoryStorage = TransactionHistoryRepository(application)
     private val rpcClient = SolanaRpcClient()
+    private val jupiterClient = JupiterQuoteClient()
     private val hardware = DeviceHardwareManager(application)
 
     private val seekerConnect = SeekerConnect(
@@ -152,6 +159,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var liveRefreshJob: Job? = null
     private var rateLockJob: Job? = null
+    private var jupiterQuoteJob: Job? = null
 
     init {
         val savedLang = repository.savedLanguage()
@@ -966,6 +974,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     liquidityUsd = audit.liquidityUsd,
                     safetyScore = score.score,
                     verdict = score.verdict,
+                    decimals = audit.authorities?.decimals ?: JupiterQuoteClient.defaultDecimalsForMint(audit.mint),
                 ),
                 audit = null,
                 auditScore = null,
@@ -1235,9 +1244,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun refreshJupiterQuote(
+        inputMint: String,
+        tokenAmount: Double,
+        decimals: Int,
+        coingeckoFairUsd: Double,
+    ) {
+        jupiterQuoteJob?.cancel()
+        if (tokenAmount <= 0.0 || coingeckoFairUsd <= 0.0) {
+            _uiState.update { it.copy(jupiterQuote = null, jupiterQuoteLoading = false) }
+            return
+        }
+        jupiterQuoteJob = viewModelScope.launch {
+            _uiState.update { it.copy(jupiterQuoteLoading = true) }
+            delay(380) // Debounce while user types bill amount
+            val quote = jupiterClient.getQuoteToUsdc(
+                inputMint = inputMint,
+                tokenAmount = tokenAmount,
+                inputDecimals = decimals,
+                coingeckoFairUsd = coingeckoFairUsd,
+            )
+            _uiState.update { it.copy(jupiterQuote = quote, jupiterQuoteLoading = false) }
+        }
+    }
+
     override fun onCleared() {
         stopLiveRefresh()
         rateLockJob?.cancel()
+        jupiterQuoteJob?.cancel()
         super.onCleared()
     }
 }

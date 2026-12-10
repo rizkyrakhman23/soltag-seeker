@@ -1,4 +1,4 @@
-# Solana dApp Store Publishing Manifest Template (SolTag v2.7)
+# Solana dApp Store Publishing Manifest Template (SolTag v3.0)
 # Reference: https://docs.solanamobile.com/dapp-store/intro
 publisher:
   name: "Rizky Suhamdi Rakhman"
@@ -16,6 +16,6 @@ release:
   catalog:
     en-US:
       name: "SolTag — Every Price. Every Rail. One Tap."
-      short_description: "Scan receipts & 11 global QR rails for live CoinGecko SOL/xStocks/Gold rates, direct server tips, P2P loans & Solana X-Ray."
-      long_description: "SolTag turns Solana Seeker into a borderless daily money super-app: on-device ML Kit price-tag OCR, 11 global payment QR rails (QRIS, Pix, UPI, SEPA, PayNow, PromptPay), 16 languages (incl. RTL Arabic), 26 CoinGecko currencies + Gold (XAU) + xStocks, atomic direct-to-server tipping, P2P social lending, CoinGecko Analyst Pro token security X-Ray, accelerometer Easter eggs, viral share cards, and optional 6-digit Step-Up PIN."
-      new_in_version: "v2.7: Zero-key CoinGecko Analyst Pro proxy, GT Trust Score & Top-10 Holder X-Ray, 11 global QR rails, P2P Social Lending, 2-layer 6-Digit Step-Up PIN, Dark/Light/Auto theme, Shake-to-Reveal Long Tail Reality Check, Holographic Tilt Metal Card, and 1080x1350 viral Share Cards."
+      short_description: "Scan physical prices & Solana QRs, verify CoinGecko Spot vs Jupiter DEX liquidity & 51M+ token safety, and settle atomically via MWA."
+      long_description: "SolTag turns Solana Seeker into a real-world money lens powered by CoinGecko Analyst Pro & live Jupiter DEX quotes: on-device ML Kit price-tag OCR, live conversion across 26 fiat currencies, Gold (XAU), xStocks, and any of CoinGecko's 51M+ Solana tokens, real CoinGecko vs Jupiter spread & slippage protection, atomic 2-leg SOL payments with direct server tipping, P2P social lending, persistent transaction history, and optional 6-digit Step-Up PIN."
+      new_in_version: "v3.0: Live CoinGecko Spot vs Jupiter DEX Quote & thin-liquidity warning, X-Ray to Pay/QR bridge for ANY of 51M+ Long-Tail Solana tokens, real scanned Solana Pay recipient routing, zero-key CoinGecko Analyst Pro proxy with fast fallback, persistent Recent Activity + Solscan, and clean Solana-native UX."

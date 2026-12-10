@@ -380,47 +380,6 @@ fun WalletSeekerScreen(
             }
         }
 
-        // ---- Honest Real-World Cash Out / Buy SOL / Fiat Off-Ramp Bridges ----
-        GlassCard(padding = 14.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.AccountBalance, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Buy SOL & Fiat Cash Out (Off-Ramp)", color = c.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    Text("Bridge SOL/USDC to local bank, card, or e-wallet via licensed partners.", color = c.textSecondary, fontSize = 11.sp)
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        hardware.vibrateTick()
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://global.transak.com/?cryptoCurrencyCode=SOL"))) }
-                    },
-                    modifier = Modifier.weight(1f).height(40.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(0.75.dp, c.border),
-                ) {
-                    Text("Bank / Card", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Filled.OpenInNew, contentDescription = null, tint = c.accent, modifier = Modifier.size(12.dp))
-                }
-                OutlinedButton(
-                    onClick = {
-                        hardware.vibrateTick()
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.bitrefill.com/buy/solana/"))) }
-                    },
-                    modifier = Modifier.weight(1f).height(40.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(0.75.dp, c.border),
-                ) {
-                    Text("Shop Vouchers", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Filled.OpenInNew, contentDescription = null, tint = c.lime, modifier = Modifier.size(12.dp))
-                }
-            }
-        }
-
         // ---- Seeker Genesis / SKR Perks + Home Widget ----
         val perks = state.perks
         GlassCard(padding = 14.dp) {

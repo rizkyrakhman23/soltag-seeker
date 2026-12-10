@@ -335,7 +335,7 @@ fun TagLensScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Optical Lens", color = c.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Spacer(Modifier.height(2.dp))
-                        Text("Receipts, price tags, 11 global QR rails & shopping screenshots.", color = c.textSecondary, fontSize = 12.sp)
+                        Text("Receipts, price tags, Solana Pay QR, token mints & price screenshots.", color = c.textSecondary, fontSize = 12.sp)
                     }
                     Spacer(Modifier.width(8.dp))
                     LiveBadge(state.market?.isLive == true, compact = true)
@@ -383,7 +383,7 @@ fun TagLensScreen(
             }
         }
 
-        // Detected Marketplace Card (Shopee, Tokopedia, Amazon, TikTok Shop, Apple, Google Play)
+        // Detected Screenshot / Shared Link Currency Context (Zero External Company Ads)
         state.lastMarketplace?.let { mk ->
             GlassCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -391,7 +391,7 @@ fun TagLensScreen(
                     Spacer(Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "${mk.platformName} • ${mk.countryCode} (${mk.inferredCurrency})",
+                            "Screenshot OCR • ${mk.countryCode} (${mk.inferredCurrency})",
                             color = c.textPrimary,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 13.sp,
@@ -399,28 +399,10 @@ fun TagLensScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            if (mk.detectedPrice != null) "Price read on-device" else "Enter exact item price in Pay/QR",
+                            if (mk.detectedPrice != null) "Price extracted on-device via ML Kit" else "Enter exact price in Pay / QR",
                             color = c.textSecondary,
                             fontSize = 11.sp,
                         )
-                    }
-                }
-                if (mk.voucherRailLabel != null && mk.voucherRailUrl != null) {
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedButton(
-                        onClick = {
-                            hardware.vibrateTick()
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(mk.voucherRailUrl)))
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().height(42.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(0.75.dp, c.lime.copy(alpha = 0.5f)),
-                    ) {
-                        Icon(Icons.Filled.OpenInNew, contentDescription = null, tint = c.lime, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(mk.voucherRailLabel, color = c.lime, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -912,7 +894,7 @@ private fun TagLensOverlay(
                     border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
                 ) {
                     Text(
-                        "Receipt • Price Tag • QRIS / UPI / Pix / SEPA • Loan QR",
+                        "Receipt • Price Tag • Solana Pay QR • Token QR",
                         color = Color(0xFFCBD5E1),
                         fontSize = 10.sp,
                         maxLines = 1,

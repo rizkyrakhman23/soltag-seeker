@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.soltag_seeker.MainViewModel
+import com.soltag_seeker.data.JupiterQuoteClient
 import com.soltag_seeker.domain.RegionalCultureEngine
 import com.soltag_seeker.domain.SolTagEngine
 import com.soltag_seeker.domain.UiStrings
@@ -214,6 +215,24 @@ fun NfcSplitPayScreen(
         token == "SOL" -> null
         customLt != null && token == customLt.symbol -> customLt.mint
         else -> SolTagEngine.VERIFIED_MINTS[token]
+    }
+    val activeQuoteMint = splToken ?: SolTagEngine.WRAPPED_SOL_MINT
+    val activeQuoteDecimals = if (customLt != null && token == customLt.symbol) {
+        customLt.decimals
+    } else {
+        JupiterQuoteClient.defaultDecimalsForMint(activeQuoteMint)
+    }
+    val fairUsdPerPerson = if (fiatPerUsd > 0.0) breakdown.perPersonTotal / fiatPerUsd else 0.0
+    LaunchedEffect(activeQuoteMint, perPersonCrypto, fairUsdPerPerson) {
+        val qty = perPersonCrypto ?: 0.0
+        if (qty > 0.0 && fairUsdPerPerson > 0.0) {
+            viewModel.refreshJupiterQuote(
+                inputMint = activeQuoteMint,
+                tokenAmount = qty,
+                decimals = activeQuoteDecimals,
+                coingeckoFairUsd = fairUsdPerPerson,
+            )
+        }
     }
     val solanaPayUri = remember(receiveRecipient, perPersonCrypto, splToken, state.splitWays, openAmountReceive) {
         if (!openAmountReceive && perPersonCrypto != null && perPersonCrypto > 0) {
@@ -444,6 +463,77 @@ fun NfcSplitPayScreen(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     )
+                }
+            }
+
+            // ---- Live CoinGecko Spot vs Jupiter DEX Execution Quote (Real On-Chain Liquidity Check) ----
+            val jq = state.jupiterQuote
+            if (state.jupiterQuoteLoading || (jq != null && jq.inputMint == activeQuoteMint)) {
+                Spacer(Modifier.height(8.dp))
+                val warn = jq?.isThinLiquidityWarning == true
+                val boxBorder = if (warn) c.crimson.copy(alpha = 0.55f) else c.border
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = c.surface,
+                    border = BorderStroke(0.75.dp, boxBorder),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "COINGECKO SPOT VS JUPITER DEX",
+                                color = if (warn) c.crimson else c.textSecondary,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.9.sp,
+                            )
+                            Text(
+                                if (state.jupiterQuoteLoading) "Quoting…"
+                                else jq?.routeDexLabel ?: "",
+                                color = c.accent,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (jq != null && !state.jupiterQuoteLoading) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        "DEX Out: $${"%.2f".format(Locale.US, jq.outUsdcAmount)} USDC",
+                                        color = c.textPrimary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        "Impact ${"%.2f".format(Locale.US, jq.priceImpactPct)}% • Spread ${"%+.2f".format(Locale.US, jq.spreadVsCoinGeckoPct)}%",
+                                        color = if (warn) c.crimson else c.lime,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                            if (warn) {
+                                Text(
+                                    "⚠ Thin DEX liquidity detected — verify slippage before accepting $token.",
+                                    color = c.crimson,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1051,6 +1141,7 @@ fun NfcSplitPayScreen(
                 when {
                     state.address == null -> strings.connectWalletCta
                     validServerAddr != null && perPersonTipSol > 0 -> "Send Atomic 2-Leg SOL (Bill + Tip)"
+                    token != "SOL" -> "Send Equivalent SOL (Devnet)"
                     else -> strings.signAndPayCta
                 },
                 fontWeight = FontWeight.Bold,
