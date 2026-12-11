@@ -781,10 +781,32 @@ class MainActivity : ComponentActivity() {
                                             border = BorderStroke(0.75.dp, c.lime.copy(alpha = 0.35f)),
                                         ) {
                                             Column(modifier = Modifier.padding(10.dp)) {
-                                                Text("CoinGecko API ↗", color = c.lime, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Text("CoinGecko API >", color = c.lime, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                                 Text("Analyst Pro • Zero-Key", color = c.textMuted, fontSize = 10.sp)
                                             }
                                         }
+                                        Surface(
+                                            onClick = {
+                                                hardware.vibrateTick()
+                                                runCatching {
+                                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.geckoterminal.com/solana/pools")))
+                                                }
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = c.card,
+                                            border = BorderStroke(0.75.dp, c.accent.copy(alpha = 0.35f)),
+                                        ) {
+                                            Column(modifier = Modifier.padding(10.dp)) {
+                                                Text("GeckoTerminal >", color = c.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Text("51M+ Long-Tail Pools", color = c.textMuted, fontSize = 10.sp)
+                                            }
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
                                         Surface(
                                             onClick = {
                                                 hardware.vibrateTick()
@@ -798,8 +820,25 @@ class MainActivity : ComponentActivity() {
                                             border = BorderStroke(0.75.dp, c.purple.copy(alpha = 0.35f)),
                                         ) {
                                             Column(modifier = Modifier.padding(10.dp)) {
-                                                Text("Solana Seeker ↗", color = c.purple, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Text("Solana Seeker >", color = c.purple, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                                 Text("MWA 2.0 • dApp Store", color = c.textMuted, fontSize = 10.sp)
+                                            }
+                                        }
+                                        Surface(
+                                            onClick = {
+                                                hardware.vibrateTick()
+                                                runCatching {
+                                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://jup.ag")))
+                                                }
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = c.card,
+                                            border = BorderStroke(0.75.dp, c.cyan.copy(alpha = 0.35f)),
+                                        ) {
+                                            Column(modifier = Modifier.padding(10.dp)) {
+                                                Text("Jupiter DEX >", color = c.cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Text("Fair-Value Routing", color = c.textMuted, fontSize = 10.sp)
                                             }
                                         }
                                     }
@@ -983,6 +1022,15 @@ class MainActivity : ComponentActivity() {
             if (!shared.isNullOrBlank()) {
                 hardware.vibrateTick()
                 viewModel.handleSharedText(shared)
+                return
+            }
+        }
+
+        if (intent.action == Intent.ACTION_PROCESS_TEXT) {
+            val selected = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
+            if (!selected.isNullOrBlank()) {
+                hardware.vibrateTick()
+                viewModel.handleSharedText(selected)
                 return
             }
         }

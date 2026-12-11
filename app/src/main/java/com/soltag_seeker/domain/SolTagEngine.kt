@@ -465,4 +465,18 @@ object SolTagEngine {
     }
 
     fun absDelta(value: Double?): Double = abs(value ?: 0.0)
+
+    /**
+     * Deep-link to Jupiter DEX swap pre-filled for a CoinGecko-verified safe token.
+     * Avoids self-pair USDC-USDC by routing USDC buys from SOL instead.
+     */
+    fun jupiterSwapUrl(mint: String): String {
+        val clean = mint.trim()
+        val inputMint = if (clean.equals(USDC_MINT, ignoreCase = true)) WRAPPED_SOL_MINT else USDC_MINT
+        return "https://jup.ag/swap/$inputMint-$clean"
+    }
+
+    /** Direct traffic bridge to CoinGecko's flagship on-chain DEX analytics (GeckoTerminal). */
+    fun geckoTerminalTokenUrl(mint: String): String =
+        "https://www.geckoterminal.com/solana/tokens/${mint.trim()}"
 }

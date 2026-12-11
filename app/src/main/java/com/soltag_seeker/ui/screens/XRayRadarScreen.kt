@@ -543,6 +543,73 @@ fun XRayRadarScreen(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            if (isDanger) return@OutlinedButton
+                            hardware.vibrateSuccess()
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(SolTagEngine.jupiterSwapUrl(audit.mint))),
+                                )
+                            }
+                        },
+                        enabled = !isDanger,
+                        modifier = Modifier.weight(1f).height(42.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(
+                            0.75.dp,
+                            if (isDanger) c.crimson.copy(alpha = 0.35f) else c.accent.copy(alpha = 0.45f),
+                        ),
+                    ) {
+                        Icon(
+                            Icons.Filled.TrendingUp,
+                            contentDescription = null,
+                            tint = if (isDanger) c.crimson else c.accent,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            if (isDanger) "Swap Locked" else "Swap on Jupiter",
+                            color = if (isDanger) c.crimson else c.accent,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            hardware.vibrateTick()
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(SolTagEngine.geckoTerminalTokenUrl(audit.mint))),
+                                )
+                            }
+                        },
+                        modifier = Modifier.weight(1f).height(42.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(0.75.dp, c.lime.copy(alpha = 0.45f)),
+                    ) {
+                        Icon(
+                            Icons.Filled.OpenInNew,
+                            contentDescription = null,
+                            tint = c.lime,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            "GeckoTerminal",
+                            color = c.lime,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = {
                         hardware.vibrateSuccess()

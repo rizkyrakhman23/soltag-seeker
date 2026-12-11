@@ -636,6 +636,26 @@ class SolTagEngineTest {
         assertEquals("SolTag Receive", parsed.label)
     }
 
+    // ------------------------------------------------------------------
+    // 20) Ecosystem Conversion Deep-Links (Jupiter DEX + GeckoTerminal)
+    // ------------------------------------------------------------------
+    @Test
+    fun ecosystemConversionUrls_buildSafeJupiterAndGeckoTerminalLinks() {
+        assertEquals(
+            "https://jup.ag/swap/${SolTagEngine.USDC_MINT}-${SolTagEngine.NVDAX_MINT}",
+            SolTagEngine.jupiterSwapUrl(SolTagEngine.NVDAX_MINT),
+        )
+        // Buying USDC itself routes from SOL instead of invalid USDC-USDC pair
+        assertEquals(
+            "https://jup.ag/swap/${SolTagEngine.WRAPPED_SOL_MINT}-${SolTagEngine.USDC_MINT}",
+            SolTagEngine.jupiterSwapUrl(SolTagEngine.USDC_MINT),
+        )
+        assertEquals(
+            "https://www.geckoterminal.com/solana/tokens/${SolTagEngine.SKR_MINT}",
+            SolTagEngine.geckoTerminalTokenUrl(SolTagEngine.SKR_MINT),
+        )
+    }
+
     private fun hexToBytes(hex: String): ByteArray =
         ByteArray(hex.length / 2) { i -> hex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
 }

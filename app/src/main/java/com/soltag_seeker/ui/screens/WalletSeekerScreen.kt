@@ -299,6 +299,58 @@ fun WalletSeekerScreen(
             }
         }
 
+        // ---- Gentle First-Time Beginner Bridge (only visible when balance is 0 & no holdings yet) ----
+        if (balSol <= 0.0001 && state.splHoldings.isEmpty() && state.watchedPortfolioAddress == null) {
+            GlassCard(padding = 14.dp) {
+                Text(
+                    "Start Safely on Solana",
+                    color = c.textPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    "Verify live CoinGecko data & security before your first swap on Jupiter.",
+                    color = c.textSecondary,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(
+                        Triple("SOL", SolTagEngine.WRAPPED_SOL_MINT, 0.9f),
+                        Triple("USDC", SolTagEngine.USDC_MINT, 1.0f),
+                        Triple("NVDAx", SolTagEngine.NVDAX_MINT, 1.2f),
+                        Triple("SKR", SolTagEngine.SKR_MINT, 0.9f),
+                    ).forEach { (sym, mint, w) ->
+                        Surface(
+                            onClick = {
+                                hardware.vibrateTick()
+                                viewModel.auditMint(mint, switchToXRayTab = true)
+                            },
+                            modifier = Modifier.weight(w).height(34.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            color = c.elevated,
+                            border = BorderStroke(0.75.dp, c.accent.copy(alpha = 0.35f)),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    sym,
+                                    color = c.accent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // ---- Live Long-Tail SPL Portfolio (Solana RPC getTokenAccountsByOwner + Batch CoinGecko Onchain Pro) ----
         val fiatPerUsd = state.market?.fiatPerUsd(state.activeFiat)
             ?: RegionalCultureEngine.profileFor(state.activeFiat).fallbackPerUsd
