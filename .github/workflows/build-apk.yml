@@ -43,20 +43,21 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Rename APK for release
-        run: cp app/build/outputs/apk/debug/app-debug.apk SolTag-v3.2.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk SolTag-v3.3.apk
 
       - name: Publish GitHub Release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.2.${{ github.run_number }}
-          name: SolTag v3.2.${{ github.run_number }}
-          files: SolTag-v3.2.apk
+          tag_name: v3.3.${{ github.run_number }}
+          name: SolTag v3.3.${{ github.run_number }}
+          files: SolTag-v3.3.apk
           body: |
-            **SolTag v3.2 — Every Price. Every Rail. One Tap.** *(Flagship Visual Overhaul + End-to-End Long-Tail Execution Guard)*
-            - **360dp-First Flagship UI Redesign:** Collapsed 3-layer header into 1 clean top bar (zero truncated wallet pill), unified TagLens Hero Optical Viewfinder + Live Spot Pulse grid, dead-centered Pay/QR amount + full unclipped QR, segmented Lend form, slim X-Ray search bar, zero dev-jargon Wallet portfolio watch bar, and full bottom-nav scroll clearance across all 5 tabs
-            - **OEM Font & Micro-Price Fixes:** Fixed `BONK` micro-price rounding (`Rp 0.035` instead of `Rp 0`), `$1000.0K` → `$1.00M` liquidity formatting, and replaced raw Unicode arrows in UI text to prevent OEM Android font mojibake
-            - **Real SPL TransferChecked + Mainnet-Verified ATA PDA + Active Execution Guard + Live SPL Portfolio + CoinGecko Oracle Lending**
-            - Attribution: **Data by CoinGecko API** • Security: Zero API keys bundled in this APK
+            **SolTag v3.3 — Every Price. Every Rail. One Tap.** *(4-Stage Everyday Funnel + Full Solana & CoinGecko Conversion Bridges)*
+            - **Safety-Gated Conversion Bridges:** Verified safe tokens in X-Ray unlock 1-tap **Use in Pay/QR**, **Swap on Jupiter** (auto-locked on DANGER/honeypot traps), and **GeckoTerminal** live pool charts
+            - **Android OS Text-Selection Hook (`ACTION_PROCESS_TEXT`):** Highlight any Solana mint address inside Telegram, X, or WhatsApp → tap **SolTag X-Ray** directly from Android's text-selection menu
+            - **Zero-SOL Beginner Onboarding Bridge:** Gentle *"Start Safely on Solana"* starter guide (`SOL · USDC · NVDAx · SKR`) for new users, plus 2×2 Ecosystem & Infrastructure hub (`CoinGecko API · GeckoTerminal · Solana Seeker · Jupiter DEX`)
+            - **Core Stack:** 100% Native Kotlin + Jetpack Compose (`Seeker Connect 0.2.0 / MWA 2.0`), ML Kit OCR across 26 currencies + Gold `XAU` + `NVDAx`/`TSLAx` xStocks, Real SPL `TransferChecked` + Mainnet-Verified ATA PDA, Active Execution Guard, 25-SPL Batch Portfolio, CoinGecko Oracle Lending, Dark/Pearl Light/Auto theme, 16 languages (RTL), & 20 deterministic unit tests
+            - Attribution: **Data by CoinGecko API** • Security: Zero API keys bundled in this APK (`https://soltag-proxy.indo-otoai.workers.dev/health`)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
