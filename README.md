@@ -1,6 +1,7 @@
 # SolTag — Every Price. Every Rail. One Tap.
 
 [![Download APK](https://img.shields.io/badge/Download_APK-SolTag_v3.3-14F195?style=for-the-badge)](https://github.com/rizkyrakhman23/soltag-seeker/releases/latest)
+[![Watch Demo](https://img.shields.io/badge/Watch_Demo-1m_59s_1080p-FB7185?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/2N8_2CB9nv4)
 [![Live Proxy](https://img.shields.io/badge/Analyst_Proxy-LIVE_%2Fhealth-38BDF8?style=for-the-badge)](https://soltag-proxy.indo-otoai.workers.dev/health)
 [![Data by CoinGecko API](https://img.shields.io/badge/Data_by-CoinGecko_API-8DC63F?style=for-the-badge)](https://www.coingecko.com/en/api)
 [![Solana Mobile Seeker](https://img.shields.io/badge/Solana_Mobile-Seeker_Connect_0.2.0-9945FF?style=for-the-badge)](https://docs.solanamobile.com/)
@@ -122,7 +123,9 @@ All endpoints route through our stateless **Cloudflare Worker Proxy** (`https://
 
 ## Demo Video
 
-- **Launch Commercial Demo (1m 55s, 1080p 30fps):** *(Link to be attached immediately prior to final submission)*
+- **Launch Commercial Demo (`1m 59s`, `1080p 30fps`):** [Watch on YouTube — `https://youtu.be/2N8_2CB9nv4`](https://youtu.be/2N8_2CB9nv4)
+
+[![Watch SolTag Launch Commercial on YouTube](https://img.youtube.com/vi/2N8_2CB9nv4/maxresdefault.jpg)](https://youtu.be/2N8_2CB9nv4)
 
 ---
 
